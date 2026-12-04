@@ -1,1 +1,34 @@
-# chaletreforma
+# Reforma del chalet
+
+App para organizar la reforma de la casa: planos por planta, estancias con medidas, fotos y revisión, materiales con cálculo por m², presupuesto por capítulos y fases (con o sin factura), guía de obra y vista 3D.
+
+- **Web:** https://alvaromorente1212-cyber.github.io/chaletreforma/
+- **Datos:** Supabase (proyecto `tablero-equipo`), tablas `rf_*` y bucket privado `rf-media`. Nada de la casa se guarda en este repositorio.
+- **Acceso:** enlace mágico al email. Solo entran los emails de la tabla `rf_miembros`.
+
+## Estructura
+
+| Archivo | Qué hace |
+|---|---|
+| `index.html` | Página, estilos y pantalla de entrada |
+| `js/config.js` | URL y clave publicable de Supabase |
+| `js/supa.js` | Sesión, lectura y escritura con sincronización en tiempo real, fotos privadas con URLs firmadas |
+| `js/kb.js` | Conocimiento de reforma: capítulos, materiales, avisos, guía, normativa |
+| `js/core.js` | Estado, cálculo de superficies, presupuesto (IVA aparte, ICIO, colchón) y avisos |
+| `js/plan3d.js` | Planos SVG editables, hoja de toma de datos, DXF y vista 3D (three.js) |
+| `js/ui.js` | Pantallas y acciones |
+| `supabase/schema.sql` | Tablas, políticas RLS y bucket |
+
+Sin paso de compilación: GitHub Pages sirve los ficheros tal cual.
+
+## Configuración en Supabase (una vez)
+
+1. **Authentication › URL Configuration:** poner `https://alvaromorente1212-cyber.github.io/chaletreforma/` como *Site URL* y añadirla a *Redirect URLs*.
+2. **Correos a otras personas:** el servidor de correo que trae Supabase solo envía a miembros del equipo de la organización. Para que le llegue el enlace a alguien más, o se le invita al equipo (Organization › Team) o se configura un SMTP propio (Authentication › Emails › SMTP Settings; sirve Gmail con contraseña de aplicación).
+3. **Opcional, código en el correo:** en *Authentication › Emails › Magic Link* añadir `{{ .Token }}` a la plantilla. Así también se puede entrar escribiendo el código.
+
+## Dar acceso a alguien
+
+```sql
+insert into public.rf_miembros (email, nombre) values ('correo@ejemplo.com', 'Nombre');
+```

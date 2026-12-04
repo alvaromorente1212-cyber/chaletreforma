@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#ffffff">
+<title>Reforma del chalet</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: cuaderno de obra para una familia, claro y exacto
+   IDEA el juego de planos de un arquitecto con su cajetín, hojas por planta y un presupuesto por capítulos
+   PICTURE el plano de cada planta, a escala, con muros macizos y la estancia elegida en amarillo de obra
+   COLOUR blanco, tinta negra, planos de hormigón #d8d8d4, amarillo de seguridad #ffe600 solo para lo seleccionado
+   TYPE Hanken Grotesk 800 para títulos y cifras, 400/500 para texto
+   LAYOUT cajetín arriba, pestañas, plano grande con panel de estancia al lado; en móvil, apilado */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#141414,#f0efe9);--mute:light-dark(#5d5d58,#a8a7a0);--line:light-dark(#141414,#e9e8e2);--rule:light-dark(#d9d9d4,#3a3a37);--con:light-dark(#d8d8d4,#34342f);--con2:light-dark(#efefeb,#242422);--wall:light-dark(#1d1d1b,#cfcec7);--y:#ffe600;--yink:#141414;--red:light-dark(#b3261e,#ff7a6e);--org:light-dark(#9a5300,#f2a849);--blue:light-dark(#1f5fa8,#8cb8ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(28px,4vw,40px)}h2{font-size:clamp(22px,3vw,30px)}h3{font-size:18px}
+p{margin:.4em 0}small,.s{font-size:13px;color:var(--mute)}
+a{color:inherit}
+.band{padding:clamp(16px,3vw,32px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+button,.btn{font:500 15px/1 inherit;font-family:inherit;min-height:44px;padding:0 16px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:0;cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-decoration:none;white-space:nowrap}
+button:hover{background:var(--con2)}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--y);outline-offset:1px}
+.pri{background:var(--ink);color:var(--bg)}.pri:hover{background:var(--ink);opacity:.88}
+.yb{background:var(--y);color:var(--yink);border-color:var(--yink)}
+.ghost{border-color:transparent;background:transparent;text-decoration:underline;text-underline-offset:3px;padding:0 6px}
+.sm{min-height:36px;padding:0 10px;font-size:14px}
+button:disabled{opacity:.45;cursor:default}
+input,select,textarea{font:16px/1.3 inherit;font-family:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--mute);border-radius:0;padding:9px 10px;min-height:44px;width:100%}
+textarea{min-height:88px;resize:vertical}
+input[type=checkbox],input[type=radio]{width:20px;height:20px;min-height:0;accent-color:var(--ink);margin:0}
+input[type=color]{padding:2px;width:56px}
+label.f{display:grid;gap:4px;font-size:13px;color:var(--mute)}label.f>span{color:var(--mute)}
+label.ck{display:flex;gap:10px;align-items:center;min-height:40px;font-size:15px;color:var(--ink);cursor:pointer}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.panel{border:1px solid var(--rule);padding:16px;background:var(--bg)}
+.con{background:var(--con2)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-size:13px;font-weight:500;color:var(--mute)}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 7px;border:1px solid currentColor;white-space:nowrap}
+.alto{color:var(--red)}.medio{color:var(--org)}.info{color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:36px;padding:0 12px;font-size:14px;border:1px solid var(--rule);background:var(--bg)}
+.chip.on{background:var(--y);color:var(--yink);border-color:var(--yink);font-weight:700}
+.big{font-size:clamp(30px,5vw,48px);font-weight:800;letter-spacing:-.03em;line-height:1}
+.muted{color:var(--mute)}
+.note{font-size:13px;color:var(--mute);border-left:3px solid var(--con);padding-left:10px}
+.empty{padding:28px;border:1px dashed var(--mute);text-align:center}
+@media (max-width:760px){.g3,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.g2,.g3{grid-template-columns:minmax(0,1fr)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--mute)}.stack td:empty{display:none}}
+</style>
+</head>
+<body>
+<style>
+.top{border-bottom:2px solid var(--line)}
+.cajetin{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);border:2px solid var(--line);margin-top:4px}
+.cajetin>div{padding:14px 16px}
+.cajetin .meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-left:2px solid var(--line)}
+.cajetin .meta>div{padding:10px 12px;border-left:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.cajetin .meta>div:nth-child(3n+1){border-left:0}
+.cajetin .k{font-size:12px;color:var(--mute)}.cajetin .v{font-weight:800;font-size:17px;white-space:nowrap}
+.mini{height:10px;background:var(--con);margin-top:10px;position:relative;overflow:hidden}
+.mini i{position:absolute;inset:0 auto 0 0;background:var(--ink)}
+.mini b{position:absolute;top:0;bottom:0;width:2px;background:var(--red)}
+#sync{font-size:12px;color:var(--mute)}#sync[data-s=err]{color:var(--red)}
+.tabs{display:flex;gap:0;overflow-x:auto;border-top:1px solid var(--rule);scrollbar-width:none}
+.tabs a{flex:none;padding:13px 16px;text-decoration:none;font-weight:500;border-right:1px solid var(--rule);white-space:nowrap}
+.tabs a.on{background:var(--y);color:var(--yink);font-weight:800}
+@media (max-width:760px){.cajetin{grid-template-columns:minmax(0,1fr)}.cajetin .meta{border-left:0;border-top:2px solid var(--line)}}
+</style>
+<header class="top band" style="padding-bottom:0">
+  <div class="wrap">
+    <div class="cajetin">
+      <div>
+        <h1>Reforma del chalet</h1>
+        <p class="s" id="casa">Chalet pareado de 1993 · Rivas-Vaciamadrid</p>
+        <div class="row" style="justify-content:space-between;margin-top:6px"><span id="sync">Conectando…</span><span class="s" id="who"></span></div>
+      </div>
+      <div class="meta" id="meta">
+        <div><div class="k">Presupuesto</div><div class="v">150.000 €</div></div>
+        <div><div class="k">Previsto</div><div class="v">—</div></div>
+        <div><div class="k">Libre</div><div class="v">—</div></div>
+      </div>
+    </div>
+    <nav class="tabs" id="tabs" aria-label="Secciones">
+      <a href="#resumen" data-v="resumen">Resumen</a>
+      <a href="#planos" data-v="planos">Planos</a>
+      <a href="#vista-3d" data-v="vista-3d">3D</a>
+      <a href="#materiales" data-v="materiales">Materiales</a>
+      <a href="#presupuesto" data-v="presupuesto">Presupuesto</a>
+      <a href="#guia" data-v="guia">Guía de obra</a>
+    </nav>
+  </div>
+</header>
+<style>
+.plangrid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(320px,1fr);grid-template-areas:"plan panel" "list panel";gap:16px;align-items:start}.plangrid>.pa{grid-area:plan}.plangrid>#roompanel{grid-area:panel}.plangrid>.pl{grid-area:list}
+.planbox{position:relative;border:2px solid var(--line);background:var(--bg)}
+#plan{display:block;width:100%;height:min(68vh,640px);touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+#plan.draw{cursor:crosshair}
+.planbar{display:flex;flex-wrap:wrap;gap:0;border-bottom:2px solid var(--line)}
+.planbar button{border:0;border-right:1px solid var(--rule);min-height:42px}
+.planbar button.on{background:var(--y);color:var(--yink);font-weight:700}
+.hint{position:absolute;left:8px;bottom:8px;font-size:12px;background:var(--bg);padding:4px 8px;border:1px solid var(--rule);max-width:calc(100% - 16px)}
+.rtabs{display:flex;overflow-x:auto;border-bottom:2px solid var(--line);margin:-16px -16px 14px}
+.rtabs button{border:0;border-right:1px solid var(--rule);flex:none}
+.rtabs button.on{background:var(--ink);color:var(--bg)}
+.ptabs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);margin:10px 0}
+.stat>div{background:var(--bg);padding:8px 10px}.stat .k{font-size:12px;color:var(--mute)}.stat .v{font-weight:800;white-space:nowrap}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.gal figure{margin:0;border:1px solid var(--rule);position:relative}
+.gal img,.gal video{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:var(--con)}
+.gal figcaption{padding:4px 6px;font-size:12px}
+.gal .pick{position:absolute;top:6px;left:6px;background:var(--bg);padding:2px}
+.q3{display:flex;gap:0}.q3 button{min-height:36px;padding:0 12px;border-right-width:0}.q3 button:last-child{border-right-width:1px}.q3 button.on{background:var(--ink);color:var(--bg)}
+@media (max-width:900px){.plangrid{grid-template-columns:minmax(0,1fr);grid-template-areas:"plan" "panel" "list"}#plan{height:58vh}}
+</style>
+<style>
+.bars .r{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 7em;gap:10px;align-items:center;padding:5px 0;border-bottom:1px solid var(--rule)}
+.bars .t{height:16px;background:var(--con2);position:relative}
+.bars .t i{position:absolute;top:0;bottom:0;left:0;background:var(--ink)}
+.bars .t u{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,var(--mute) 0 2px,transparent 2px 6px);opacity:.55}
+.bars .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700}
+.meter{height:36px;display:flex;border:2px solid var(--line);background:var(--con2);position:relative}
+.meter>i{display:block;height:100%}
+.meter .lim{position:absolute;top:-8px;bottom:-8px;width:3px;background:var(--red)}
+.leg{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;margin-top:8px}.leg span::before{content:"";display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+.av{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;padding:10px 0;border-bottom:1px solid var(--rule)}
+.av b{font-weight:700}
+.cap{border-top:2px solid var(--line);margin-top:18px}
+.cap>header{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:10px 0;cursor:pointer}
+.prow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--rule)}
+.prow .st{font-size:12px}
+.idea{color:var(--mute)}.idea .v{text-decoration:line-through;text-decoration-thickness:1px}
+.mat{border:1px solid var(--rule);padding:14px;display:grid;gap:8px}
+.dots{display:inline-flex;gap:3px}.dots i{width:9px;height:9px;background:var(--con);display:inline-block}.dots i.on{background:var(--ink)}
+.sw{display:inline-block;width:14px;height:14px;border:1px solid var(--rule);vertical-align:-2px}
+.chat{display:grid;gap:10px}.msg{padding:12px 14px;border:1px solid var(--rule);white-space:pre-wrap}.msg.me{background:var(--con2);margin-left:15%}.msg.ai{margin-right:8%}
+.fig3d{position:relative;border:2px solid var(--line);height:min(70vh,640px);background:var(--con2)}
+.fig3d canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.step{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--rule)}
+.step.done .tt{text-decoration:line-through;color:var(--mute)}
+</style>
+<main id="view" class="wrap" style="padding:0 max(4vw,16px) 40px"><p class="band">Cargando la obra…</p></main>
+<div id="login" hidden>
+  <div class="box">
+    <h1>Reforma del chalet</h1>
+    <form id="lf">
+      <p class="s">Entra con tu email. Te llega un enlace para entrar, sin contraseña.</p>
+      <label class="f"><span>Email</span><input type="email" id="lemail" autocomplete="email" inputmode="email" required></label>
+      <button class="pri" type="submit">Enviarme el enlace</button>
+    </form>
+    <form id="lc" hidden>
+      <label class="f"><span>Código del correo (si lo trae)</span><input id="lcode" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label>
+      <div class="row"><button class="pri" type="submit">Entrar con el código</button><button type="button" id="lback" class="ghost">Usar otro email</button></div>
+    </form>
+    <div id="lno" hidden>
+      <p><b id="lnoe"></b> no tiene acceso a esta app.</p>
+      <p class="s">Pide a Álvaro que añada tu email.</p>
+      <button type="button" id="lout">Entrar con otro email</button>
+    </div>
+    <p id="lmsg" class="s" role="status" aria-live="polite"></p>
+  </div>
+</div>
+<div id="sheet" hidden></div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<style>
+#sheet{position:fixed;inset:0;z-index:20;background:color-mix(in srgb,var(--ink) 35%,transparent);display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:4vh 12px}
+#sheet[hidden]{display:none}
+#sheet>.box{background:var(--bg);border:2px solid var(--line);width:min(760px,100%);padding:18px;display:grid;gap:12px}
+#sheet .hd{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#login{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:20px}
+#login[hidden]{display:none}
+#login .box{width:min(440px,100%);border:2px solid var(--line);padding:22px;display:grid;gap:14px}
+#login form{display:grid;gap:12px}
+#login form[hidden],#login #lno[hidden]{display:none}
+#lmsg[data-bad="1"]{color:var(--red)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 16px;z-index:30;max-width:90vw}
+@media (max-width:600px){#sheet{padding:0}#sheet>.box{min-height:100%;border:0}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/supa.js"></script>
+<script src="js/kb.js"></script>
+<script src="js/core.js"></script>
+<script src="js/plan3d.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
