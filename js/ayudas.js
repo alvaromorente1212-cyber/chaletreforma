@@ -259,7 +259,7 @@ function ayCard(a) {
   </article>`;
 }
 function novedadesHTML(nov) {
-  if (!nov.length) return `<section class="panel nov"><h3>Novedades de los sábados</h3><p class="s">Cada sábado por la mañana reviso BOE, BOCM, Agencia Tributaria, Comunidad de Madrid, Ayuntamiento de Rivas y la UE, y os dejo aquí lo nuevo: qué norma es, qué condiciones pide y qué significa para vosotros. El primer resumen llegará el sábado 12 de diciembre.</p></section>`;
+  if (!nov.length) return `<section class="panel nov"><h3>Novedades de los sábados</h3><p class="s">Cada sábado sobre las 9:00 reviso BOE, BOCM, Agencia Tributaria, Comunidad de Madrid, Ayuntamiento de Rivas y la UE, y os dejo aquí lo nuevo: qué norma es, qué condiciones pide y qué significa para vosotros.</p></section>`;
   const all = S.ui.open.nov; const xs = all ? nov : nov.slice(0, 2);
   return `<section style="margin-top:6px"><div class="row" style="justify-content:space-between"><h3>Novedades de los sábados</h3>${nov.length > 2 ? `<button class="ghost sm" data-act="toggle" data-k="nov">${all ? 'Ver menos' : 'Ver todas (' + nov.length + ')'}</button>` : ''}</div>
   ${xs.map(n => { const its = Array.isArray(n.items) ? n.items : []; return `<article class="panel nov" style="margin-top:10px"><div class="row" style="justify-content:space-between"><b>${h(n.titulo || 'Resumen del sábado')}</b><span class="s">${h(fechaCorta(n.fecha || n.id))}</span></div>
