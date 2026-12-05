@@ -4,7 +4,7 @@ App para organizar la reforma de la casa: planos por planta, estancias con medid
 
 - **Web:** https://alvaromorente1212-cyber.github.io/chaletreforma/
 - **Datos:** Supabase (proyecto `tablero-equipo`), tablas `rf_*` y bucket privado `rf-media`. Nada de la casa se guarda en este repositorio.
-- **Acceso:** enlace mágico al email. Solo entran los emails de la tabla `rf_miembros`.
+- **Acceso:** email y contraseña (cuentas creadas por el administrador con contraseña provisional, que se cambia al entrar la primera vez). Solo entran los emails de la tabla `rf_miembros`. El enlace mágico está programado pero apagado (`enlace: true` en `js/config.js` lo activa; antes hay que poner la URL de la web en Authentication › URL Configuration).
 
 ## Estructura
 

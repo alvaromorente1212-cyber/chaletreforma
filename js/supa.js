@@ -25,6 +25,16 @@ const Supa = (() => {
     if (error) throw err(error);
     return data.session;
   }
+  async function entrarConClave(email, password) {
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) throw err(error);
+    return data.session;
+  }
+  async function cambiarClave(password) {
+    const { data, error } = await sb.auth.updateUser({ password, data: { temporal: false } });
+    if (error) throw err(error);
+    return data.user;
+  }
   async function salir() { await sb.auth.signOut(); }
 
   /* ---------- documentos ---------- */
@@ -106,62 +116,103 @@ const Supa = (() => {
     }
   };
 
-  return { sb, session, esMiembro, enviarEnlace, verificarCodigo, salir, db, assets, downloads, url, urlAsync, onUrls: f => { onUrls = f; } };
+  return { sb, session, esMiembro, enviarEnlace, verificarCodigo, entrarConClave, cambiarClave, salir, db, assets, downloads, url, urlAsync, onUrls: f => { onUrls = f; } };
 })();
 
-/* ===== Acceso: pantalla de entrada con enlace mágico (y código, si la plantilla lo incluye) ===== */
+/* ===== Acceso: email y contraseña (la primera vez se cambia la contraseña provisional).
+   El enlace mágico queda disponible si RF_CONFIG.enlace es true (requiere configurar URLs y correo en Supabase). ===== */
 const Gate = (() => {
   const MSG = {
+    invalid_credentials: 'Email o contraseña incorrectos.',
+    email_not_confirmed: 'Este email aún no está confirmado. Pide a Álvaro que lo revise.',
+    weak_password: 'La contraseña es demasiado débil: usa al menos 8 caracteres.',
+    same_password: 'La contraseña nueva tiene que ser distinta de la provisional.',
     email_address_not_authorized: 'Supabase todavía no puede enviar correos a este email: falta configurar el envío de correos del proyecto.',
     over_email_send_rate_limit: 'Se han enviado demasiados correos en poco tiempo. Espera un rato y vuelve a probar.',
+    over_request_rate_limit: 'Demasiados intentos seguidos. Espera un minuto.',
     otp_expired: 'El código ha caducado o no es correcto. Pide otro.',
     validation_failed: 'Revisa el email.'
   };
   const txt = e => MSG[e && e.code] || (e && e.message) || 'No se pudo completar.';
-  let email = '';
+  const conEnlace = !!(window.RF_CONFIG && window.RF_CONFIG.enlace);
+  let email = '', alCambiar = null;
+  const $id = id => document.getElementById(id);
 
-  function show(on) { document.getElementById('login').hidden = !on; }
-  function msg(t, bad) { const p = document.getElementById('lmsg'); p.textContent = t || ''; p.dataset.bad = bad ? '1' : ''; }
-  function paso(n) { document.getElementById('lf').hidden = n !== 1; document.getElementById('lc').hidden = n !== 2; document.getElementById('lno').hidden = n !== 3; }
+  function show(on) { $id('login').hidden = !on; }
+  function msg(t, bad) { const p = $id('lmsg'); p.textContent = t || ''; p.dataset.bad = bad ? '1' : ''; }
+  function paso(n) { $id('lf').hidden = n !== 1; $id('lc').hidden = n !== 2; $id('lno').hidden = n !== 3; $id('lpw').hidden = n !== 4; }
 
   async function comprobar() {
     try { if (await Supa.esMiembro()) return true; } catch (e) { msg(txt(e), true); return false; }
     const s = await Supa.session();
-    document.getElementById('lnoe').textContent = (s && s.user && s.user.email) || '';
+    $id('lnoe').textContent = (s && s.user && s.user.email) || '';
     paso(3); show(true); msg('');
     return false;
   }
   function limpiarUrl() { if (/access_token|error_description|type=magiclink/.test(location.hash)) history.replaceState(null, '', location.pathname + '#resumen'); }
+  /* pide una contraseña nueva; resuelve cuando se ha guardado (o se cancela si es opcional) */
+  function pedirClave(obligatoria) {
+    return new Promise(res => {
+      alCambiar = res; paso(4); show(true);
+      $id('lpwt').textContent = obligatoria ? 'Elige tu contraseña' : 'Cambiar contraseña';
+      $id('lpwi').textContent = obligatoria ? 'Estás entrando con una contraseña provisional. Elige la tuya (mínimo 8 caracteres).' : 'Mínimo 8 caracteres.';
+      $id('lpwc').style.display = obligatoria ? 'none' : ''; msg(''); setTimeout(() => $id('lpw1').focus(), 50);
+    });
+  }
 
   function start() {
+    $id('lenlace').style.display = conEnlace ? '' : 'none';
     return new Promise(async res => {
-      let hecho = false;
-      const entrar = async ses => { if (hecho || !ses) return; if (await comprobar()) { hecho = true; limpiarUrl(); show(false); res(ses.user); } };
+      let hecho = false, enCurso = false;
+      const entrar = async ses => {
+        if (hecho || enCurso || !ses) return; enCurso = true;
+        try {
+          if (!(await comprobar())) return;
+          if (ses.user && ses.user.user_metadata && ses.user.user_metadata.temporal) await pedirClave(true);
+          hecho = true; limpiarUrl(); show(false); res(ses.user);
+        } finally { enCurso = false; }
+      };
       Supa.sb.auth.onAuthStateChange((ev, ses) => { if (ev === 'SIGNED_IN' || ev === 'INITIAL_SESSION') setTimeout(() => entrar(ses), 0); });
 
-      document.getElementById('lf').addEventListener('submit', async ev => {
-        ev.preventDefault(); email = document.getElementById('lemail').value.trim().toLowerCase(); if (!email) return;
-        const b = ev.submitter || ev.target.querySelector('button'); b.disabled = true; msg('Enviando…');
+      $id('lf').addEventListener('submit', async ev => {
+        ev.preventDefault(); email = $id('lemail').value.trim().toLowerCase(); const pw = $id('lpass').value; if (!email || !pw) return;
+        const b = $id('lentrar'); b.disabled = true; msg('Entrando…');
+        try { const s = await Supa.entrarConClave(email, pw); msg(''); await entrar(s); } catch (e) { msg(txt(e), true); }
+        b.disabled = false;
+      });
+      $id('lenlace').addEventListener('click', async () => {
+        email = $id('lemail').value.trim().toLowerCase(); if (!email) { msg('Escribe tu email.', true); return; }
+        msg('Enviando…');
         try { await Supa.enviarEnlace(email); paso(2); msg('Te he enviado un correo a ' + email + '. Ábrelo en este mismo móvil u ordenador y pulsa el enlace. Si trae un código, escríbelo aquí.'); }
+        catch (e) { msg(txt(e), true); }
+      });
+      $id('lc').addEventListener('submit', async ev => {
+        ev.preventDefault(); const code = $id('lcode').value.replace(/\s/g, ''); if (!code) return;
+        try { const s = await Supa.verificarCodigo(email, code); await entrar(s); } catch (e) { msg(txt(e), true); }
+      });
+      $id('lpw').addEventListener('submit', async ev => {
+        ev.preventDefault(); const a = $id('lpw1').value, c = $id('lpw2').value;
+        if (a.length < 8) { msg('Usa al menos 8 caracteres.', true); return; }
+        if (a !== c) { msg('Las dos contraseñas no coinciden.', true); return; }
+        const b = $id('lpwok'); b.disabled = true; msg('Guardando…');
+        try { await Supa.cambiarClave(a); $id('lpw').reset(); msg('Contraseña guardada.'); const f = alCambiar; alCambiar = null; if (f) f(true); }
         catch (e) { msg(txt(e), true); }
         b.disabled = false;
       });
-      document.getElementById('lc').addEventListener('submit', async ev => {
-        ev.preventDefault(); const code = document.getElementById('lcode').value.replace(/\s/g, ''); if (!code) return;
-        try { const s = await Supa.verificarCodigo(email, code); await entrar(s); } catch (e) { msg(txt(e), true); }
-      });
-      document.getElementById('lback').addEventListener('click', () => { paso(1); msg(''); });
-      document.getElementById('lout').addEventListener('click', async () => { await Supa.salir(); paso(1); msg(''); });
+      $id('lpwc').addEventListener('click', () => { $id('lpw').reset(); const f = alCambiar; alCambiar = null; show(false); if (f) f(false); });
+      $id('lback').addEventListener('click', () => { paso(1); msg(''); });
+      $id('lout').addEventListener('click', async () => { await Supa.salir(); paso(1); msg(''); });
 
       const s = await Supa.session();
       if (s) await entrar(s);
-      if (!hecho) { if (document.getElementById('lno').hidden) paso(1); show(true); limpiarUrl(); }
+      if (!hecho) { if ($id('lno').hidden && $id('lpw').hidden) paso(1); show(true); limpiarUrl(); }
     });
   }
 
   function mostrarUsuario(user) {
     const w = document.getElementById('who'); if (!w) return;
-    w.dataset.on = '1'; w.innerHTML = `${h(user.email || '')} · <a href="#" id="salir">Salir</a>`;
+    w.dataset.on = '1'; w.innerHTML = `${h(user.email || '')} · <a href="#" id="clave">Contraseña</a> · <a href="#" id="salir">Salir</a>`;
+    document.getElementById('clave').addEventListener('click', async ev => { ev.preventDefault(); if (await pedirClave(false)) setTimeout(() => show(false), 900); });
     document.getElementById('salir').addEventListener('click', async ev => { ev.preventDefault(); await Supa.salir(); location.reload(); });
   }
   return { start, mostrarUsuario };
