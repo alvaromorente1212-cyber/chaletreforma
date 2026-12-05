@@ -23,16 +23,18 @@ const setPath = (o, path, v) => { const k = path.split('.'); let t = o; for (let
 const getPath = (o, path) => path.split('.').reduce((t, k) => (t == null ? undefined : t[k]), o);
 
 /* ===== estado ===== */
-const COLS = ['plantas', 'estancias', 'selecciones', 'partidas'];
-const DEF_CFG = { presupuesto: 150000, colchon: 10, iva: 10, icio: 4, tasa: 1, icioOn: true, factura: true, alturaDef: 2.55, inicio: '2027-01',
-  hogar: { ninos: true, mascota: true, teletrabajo: true }, sueloRadiante: false, revGeneral: {}, guia: {}, casa: '' };
-const S = { cfg: clone(DEF_CFG), plantas: {}, estancias: {}, selecciones: {}, partidas: {},
+const COLS = ['plantas', 'estancias', 'selecciones', 'partidas', 'ayudas', 'novedades'];
+const DEF_CFG = { presupuesto: 150000, colchon: 6, iva: 10, icio: 4, tasa: 1, icioOn: false, factura: false, alturaDef: 2.55, inicio: '2027-01',
+  hogar: { ninos: true, mascota: true, teletrabajo: true }, sueloRadiante: false, revGeneral: {}, guia: {}, casa: '',
+  ayudas: { pagadores: 2, renta: null, miembros: 4, catastral: null, sim: {} } };
+const S = { cfg: clone(DEF_CFG), plantas: {}, estancias: {}, selecciones: {}, partidas: {}, ayudas: {}, novedades: {},
   mode: 'cargando', loaded: false, empty: false, canWrite: true, assets: null, sample: null, downloads: null, imgMax: 0,
   ui: { view: 'resumen', planta: null, room: null, roomTab: 'datos', matCat: 'suelo', compRooms: null, sheet: null, open: {}, fase: 'todas' } };
 
 /* ===== almacenamiento: Supabase (tablas rf_*), compartido en tiempo real ===== */
 let DB = null;
 const W = {};
+const ACT_EXTRA = {}; /* acciones de los módulos (ayudas, cómo usar) */
 
 function save(col, id) {
   if (S.mode !== 'db') return;
@@ -153,48 +155,69 @@ function selCalc(sel) {
 }
 const selCap = sel => { const m = sel.mat; if (sel.cat === 'suelo' || sel.cat === 'rodapie' || m === 'azulejo') return 'suelos'; if (m === 'pladur') return 'albanil'; return 'pintura'; };
 
-/* IVA: las estimaciones se guardan con IVA. ivaRate = tipo de la partida; conFactura decide si ese IVA se paga.
-   factura de la partida: 'si' (siempre: compra en tienda), 'no' (nunca) o vacío (lo que diga el ajuste general). */
+/* ===== IVA =====
+   Los importes se guardan SIN IVA (base). Cada partida tiene su tipo (iva: 10, 21 o 0) y si lleva factura:
+   factura 'si' (siempre: compra o empresa), 'no' (nunca) o vacío (lo que diga el ajuste general).
+   De cada partida salen tres cifras: sin IVA, con IVA (si todo llevara factura) y a pagar (lo que de verdad pagáis). */
+const IVA_TIENDA = 21;
+const r2 = v => Math.round(v * 100) / 100;
 const ivaRate = x => (x && x.iva !== undefined && x.iva !== null && x.iva !== '') ? num(x.iva) : num(S.cfg.iva);
 const conFactura = x => { const f = x && x.factura; if (f === 'si' || f === true) return true; if (f === 'no' || f === false) return false; return S.cfg.factura !== false; };
-function partBruto(p) {
+const hasMed = p => p && p.med !== null && p.med !== undefined && p.med !== '' && p.precio !== null && p.precio !== undefined && p.precio !== '';
+function partBase(p) {
   const of = p.ofertas || []; const o = Number.isInteger(p.elegida) ? of[p.elegida] : null;
-  if (o) return o.ivaIncl === false ? num(o.importe) * (1 + ivaRate(p) / 100) : num(o.importe);
-  return num(p.estimado);
+  if (o) return o.ivaIncl === false ? num(o.importe) : num(o.importe) / (1 + ivaRate(p) / 100);
+  if (hasMed(p)) return num(p.med) * num(p.precio);
+  if (p.base !== undefined && p.base !== null && p.base !== '') return num(p.base);
+  return num(p.estimado) / (1 + ivaRate(p) / 100); /* datos antiguos: estimación con IVA */
 }
-function partSplit(p) { const bruto = partBruto(p), base = bruto / (1 + ivaRate(p) / 100); const iva = conFactura(p) ? bruto - base : 0; return { base, iva, v: base + iva, evitado: bruto - base - iva }; }
+function partSplit(p) {
+  const base = partBase(p), ivaT = base * ivaRate(p) / 100, f = conFactura(p);
+  return { base, ivaT, con: base + ivaT, iva: f ? ivaT : 0, v: base + (f ? ivaT : 0), evitado: f ? 0 : ivaT, factura: f };
+}
 function partImporte(p) { return partSplit(p).v; }
+/* fija el importe de una partida desde "sin IVA" o "con IVA"; si tiene medición, recalcula el precio unitario */
+function setPartImporte(p, v, modo) {
+  const base = r2(modo === 'con' ? num(v) / (1 + ivaRate(p) / 100) : num(v));
+  p.base = base; delete p.estimado;
+  if (num(p.med) > 0) p.precio = Math.round(base / num(p.med) * 10000) / 10000; else { p.med = null; p.precio = null; }
+}
+/* acabados de Materiales: precios SIN IVA. Sin factura, el material se compra en tienda (con IVA) y la mano de obra va sin IVA */
 function selSplit(s) {
-  const r = selCalc(s), k = 1 + ivaRate(s) / 100; const mat = r.qty * num(s.precioMat), mo = r.base * num(s.precioMo);
-  if (conFactura(s)) return { base: r.cost / k, iva: r.cost - r.cost / k, v: r.cost, evitado: 0 };
-  /* sin factura: el material se compra en tienda con IVA; la mano de obra va sin IVA */
-  const base = mat / k + mo / k, iva = mat - mat / k; return { base, iva, v: base + iva, evitado: mo - mo / k };
+  const r = selCalc(s), k = ivaRate(s) / 100; const mat = r.qty * num(s.precioMat), mo = r.base * num(s.precioMo);
+  const base = mat + mo, ivaT = base * k, f = conFactura(s); const iva = f ? ivaT : mat * IVA_TIENDA / 100;
+  return { base, ivaT, con: base + ivaT, iva, v: base + iva, evitado: Math.max(0, ivaT - iva), factura: f };
 }
 const cuenta = p => p.estado !== 'idea' && p.estado !== 'descartada';
 const enFase = (p, f) => f === 'todas' || String(p.fase || 1) === String(f);
 
 function budget(fase = 'todas') {
-  const caps = {}; KB.capitulos.forEach(c => caps[c.id] = { id: c.id, nombre: c.nombre, previsto: 0, ideas: 0, comprometido: 0, pagado: 0, rows: [] });
-  let previsto = 0, ideas = 0, comprometido = 0, pagado = 0, iva = 0, ivaEvitado = 0, obraSinIva = 0;
+  const z = () => ({ sin: 0, con: 0, iva: 0, evitado: 0, v: 0 });
+  const add = (a, sp) => { a.sin += sp.base; a.con += sp.con; a.iva += sp.iva; a.evitado += sp.evitado; a.v += sp.v; };
+  const caps = {}; KB.capitulos.forEach(c => caps[c.id] = { id: c.id, nombre: c.nombre, previsto: 0, ideas: 0, comprometido: 0, pagado: 0, rows: [], m: z(), mi: z() });
+  const M = z(), MI = z(); let comprometido = 0, pagado = 0, obraSinIva = 0;
   Object.entries(S.partidas).forEach(([id, p]) => {
-    const c = caps[p.cap] || caps.otros; const sp = partSplit(p); const v = sp.v;
+    const c = caps[p.cap] || caps.otros; const sp = partSplit(p);
     if (!enFase(p, fase)) return;
-    c.rows.push({ id, p, v, iva: sp.iva, factura: conFactura(p) });
+    c.rows.push({ id, p, v: sp.v, sp, iva: sp.iva, factura: sp.factura });
     if (p.estado === 'descartada') return;
-    if (cuenta(p)) { c.previsto += v; previsto += v; iva += sp.iva; ivaEvitado += sp.evitado; if (c.id !== 'gestion') obraSinIva += sp.base; if (p.estado === 'contratado' || p.estado === 'hecho') { c.comprometido += v; comprometido += v; } }
-    else { c.ideas += v; ideas += v; }
+    if (cuenta(p)) { add(c.m, sp); add(M, sp); if (c.id !== 'gestion') obraSinIva += sp.base; if (p.estado === 'contratado' || p.estado === 'hecho') { c.comprometido += sp.v; comprometido += sp.v; } }
+    else { add(c.mi, sp); add(MI, sp); }
     c.pagado += num(p.pagado); pagado += num(p.pagado);
   });
   const sels = [];
   Object.entries(S.selecciones).forEach(([id, s]) => {
     if (s.cuenta === false) return; if (fase !== 'todas' && String(s.fase || 1) !== String(fase)) return;
-    const sp = selSplit(s); const c = caps[selCap(s)]; c.previsto += sp.v; previsto += sp.v; iva += sp.iva; ivaEvitado += sp.evitado; obraSinIva += sp.base; sels.push({ id, s, v: sp.v, iva: sp.iva, cap: c.id });
+    const sp = selSplit(s); const c = caps[selCap(s)]; add(c.m, sp); add(M, sp); obraSinIva += sp.base; sels.push({ id, s, v: sp.v, sp, iva: sp.iva, cap: c.id });
   });
   const icio = S.cfg.icioOn !== false ? obraSinIva * (num(S.cfg.icio) + num(S.cfg.tasa)) / 100 : 0;
-  caps.gestion.previsto += icio; previsto += icio;
-  const colchon = previsto * num(S.cfg.colchon) / 100;
-  const total = previsto + colchon;
-  return { caps: Object.values(caps), sels, previsto, ideas, comprometido, pagado, icio, colchon, total, libre: num(S.cfg.presupuesto) - total, obraSinIva, iva, ivaEvitado };
+  if (icio) { const sp = { base: icio, con: icio, iva: 0, evitado: 0, v: icio }; add(caps.gestion.m, sp); add(M, sp); }
+  Object.values(caps).forEach(c => { c.previsto = c.m.v; c.ideas = c.mi.v; });
+  const k = num(S.cfg.colchon) / 100;
+  const colchon = M.v * k, total = M.v + colchon;
+  const tot = { sin: M.sin * (1 + k), con: M.con * (1 + k), v: total, iva: M.iva * (1 + k), evitado: M.evitado * (1 + k) };
+  return { caps: Object.values(caps), sels, previsto: M.v, ideas: MI.v, ideasM: MI, comprometido, pagado, icio, colchon, total, tot, m: M,
+    colchonSin: M.sin * k, colchonCon: M.con * k, libre: num(S.cfg.presupuesto) - total, obraSinIva, iva: M.iva, ivaEvitado: M.evitado };
 }
 
 function paqCalc(pq) {
@@ -203,7 +226,7 @@ function paqCalc(pq) {
   let n = 1, det = '';
   switch (c.tipo) {
     case 'fijo': n = 1; break;
-    case 'pctObra': { const b = budget(); const o = b.obraSinIva * (1 + num(S.cfg.iva) / 100); return { min: o * c.min / 100, max: o * c.max / 100, det: `${c.min}–${c.max} % de ${eur(o)}` }; }
+    case 'pctObra': { const b = budget(); const o = b.obraSinIva; return { min: o * c.min / 100, max: o * c.max / 100, det: `${c.min}–${c.max} % de ${eur(o)} sin IVA` }; }
     case 'porTipos': { const sel = roomsAll().filter(e => c.tipos.includes(e.tipo)); if (c.m2) { n = sel.reduce((s, e) => s + area(e.pts), 0); det = m2(n); } else { n = sel.length; det = `${n} ${n === 1 ? 'estancia' : 'estancias'}`; } break; }
     case 'm2util': n = util; det = m2(util) + ' útiles'; break;
     case 'm2huecos': { let a = 0, k = 0; roomsAll().forEach(e => (e.huecos || []).forEach(x => { if (c.huecos.includes(x.tipo)) { a += num(x.ancho) * num(x.alto) * (num(x.cant, 1) || 1); k += num(x.cant, 1) || 1; } })); n = a || 14 * 1.8; det = a ? `${k} huecos, ${m2(a)}` : 'sin huecos medidos: 14 × 1,8 m²'; break; }
@@ -249,7 +272,7 @@ function avisos() {
   const rg = S.cfg.revGeneral || {}; KB.revisionCasa.forEach(q => { if (rg[q.id] === 'si') out.push({ n: q.si[0], t: q.si[1], d: q.si[2] }); });
   /* presupuesto */
   const b = budget();
-  if (b.libre < 0) out.push({ n: 'alto', t: `Te pasas ${eur(-b.libre)} del presupuesto`, d: 'Mueve partidas a fase 2 o a "idea", o rebaja calidades. El colchón de imprevistos ya está incluido.', tab: 'presupuesto' });
+  if (b.libre < 0) out.push({ n: 'alto', t: `Os pasáis ${eur(-b.libre)} del presupuesto`, d: 'Mueve partidas a fase 2 o a "idea", o rebaja calidades. El colchón de imprevistos ya está incluido.', tab: 'presupuesto' });
   if (!num(S.cfg.colchon)) out.push({ n: 'medio', t: 'Sin colchón para imprevistos', d: 'En una casa de 1993 es habitual reservar un 10 %.' });
   const est = roomsAll().filter(e => e.estimada && !isExt(e)).length;
   if (est) out.push({ n: 'info', t: `${est} estancias con medidas estimadas`, d: 'Cuando midas la casa, corrige ancho y fondo en Planos o pásame las medidas.', tab: 'planos' });

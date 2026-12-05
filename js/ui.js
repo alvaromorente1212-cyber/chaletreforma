@@ -1,6 +1,6 @@
 'use strict';
 /* ====== router y render ====== */
-const VIEWS = { resumen: vResumen, planos: vPlanos, 'vista-3d': v3D, materiales: vMateriales, presupuesto: vPresupuesto, guia: vGuia };
+const VIEWS = { resumen: vResumen, planos: vPlanos, 'vista-3d': v3D, materiales: vMateriales, presupuesto: vPresupuesto, ayudas: vAyudas, guia: vGuia, 'como-usar': vComoUsar };
 function route() { const k = (location.hash || '').slice(1); S.ui.view = VIEWS[k] ? k : 'resumen'; render(true); }
 window.addEventListener('hashchange', route);
 function isEditing() { const a = document.activeElement; return !!(a && a.closest && a.closest('#view,#sheet') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !['checkbox', 'radio', 'range', 'file', 'color', 'button'].includes(a.type)); }
@@ -22,9 +22,9 @@ function renderTop() {
   $('#casa').textContent = S.cfg.casa || 'Chalet de 1993 · Rivas-Vaciamadrid';
   const libre = b.libre;
   $('#meta').innerHTML = `<div><div class="k">Presupuesto</div><div class="v">${eur(S.cfg.presupuesto)}</div></div>
-   <div><div class="k">Previsto + colchón</div><div class="v">${eur(b.total)}</div></div>
-   <div><div class="k">${libre < 0 ? 'Te pasas' : 'Libre'}</div><div class="v ${libre < 0 ? 'alto' : ''}">${eur(Math.abs(libre))}</div></div>
-   <div style="grid-column:1/-1;border-bottom:0">${(() => { const P = Math.max(1, num(S.cfg.presupuesto)), sc = Math.max(P, b.total); return `<div class="mini"><i style="width:${Math.min(P, b.total) / sc * 100}%"></i>${b.total > P ? `<i style="left:${P / sc * 100}%;width:${(b.total - P) / sc * 100}%;background:var(--red)"></i>` : ''}</div>`; })()}</div>`;
+   <div><div class="k">A pagar con colchón</div><div class="v">${eur(b.total)}</div></div>
+   <div><div class="k">${libre < 0 ? 'Os pasáis' : 'Libre'}</div><div class="v ${libre < 0 ? 'alto' : ''}">${eur(Math.abs(libre))}</div></div>
+   <div style="grid-column:1/-1;border-bottom:0">${(() => { const P = Math.max(1, num(S.cfg.presupuesto)), sc = Math.max(P, b.total); return `<div class="mini"><i style="width:${Math.min(P, b.total) / sc * 100}%"></i>${b.total > P ? `<i style="left:${P / sc * 100}%;width:${(b.total - P) / sc * 100}%;background:var(--red)"></i>` : ''}</div><div class="s" style="margin-top:6px">Sin IVA ${eur(b.tot.sin)} · con IVA ${eur(b.tot.con)}</div>`; })()}</div>`;
   setSync(syncState);
   const w = $('#who'); if (w && !S.user) w.textContent = ''; else if (w && !w.dataset.on) Gate.mostrarUsuario(S.user);
 }
@@ -38,17 +38,43 @@ function meterHTML(b) {
   const P = num(S.cfg.presupuesto), scale = Math.max(P, b.total + b.ideas, 1);
   const seg = (v, c, t) => v > 0 ? `<i title="${h(t)}" style="width:${v / scale * 100}%;background:${c}"></i>` : '';
   return `<div class="meter">${seg(b.comprometido, 'var(--ink)', 'Contratado')}${seg(b.previsto - b.comprometido, 'color-mix(in srgb,var(--ink) 55%,var(--bg))', 'Previsto')}${seg(b.colchon, 'repeating-linear-gradient(135deg,var(--mute) 0 2px,transparent 2px 7px)', 'Colchón')}${seg(b.ideas, 'repeating-linear-gradient(90deg,var(--con) 0 6px,transparent 6px 10px)', 'Ideas')}<span class="lim" style="left:calc(${P / scale * 100}% - 1px)"></span></div>
-  <div class="leg"><span style="--c:var(--ink)">Contratado ${eur(b.comprometido)}</span><span style="--c:color-mix(in srgb,var(--ink) 55%,var(--bg))">Previsto ${eur(b.previsto - b.comprometido)}</span><span style="--c:var(--mute)">Colchón ${num(S.cfg.colchon)} % ${eur(b.colchon)}</span><span style="--c:var(--con)">Ideas sin sumar ${eur(b.ideas)}</span><span style="--c:var(--red)">Tope ${eur(P)}</span></div>`;
+  <div class="leg"><span style="--c:var(--ink)">Contratado ${eur(b.comprometido)}</span><span style="--c:color-mix(in srgb,var(--ink) 55%,var(--bg))">Previsto a pagar ${eur(b.previsto - b.comprometido)}</span><span style="--c:var(--mute)">Colchón ${num(S.cfg.colchon)} % ${eur(b.colchon)}</span><span style="--c:var(--con)">Ideas, si se hicieran ${eur(b.ideas)}</span><span style="--c:var(--red)">Tope ${eur(P)}</span></div>`;
 }
+/* barra de un importe: negro sin IVA, azul IVA que se paga, rayado IVA que no se paga */
+function ivaBar(m, mx, extra = 0) {
+  const w = v => (mx > 0 ? Math.max(0, v || 0) / mx * 100 : 0); const sin = m.sin !== undefined ? m.sin : m.base;
+  return `<span class="ib"><i style="width:${w(sin)}%"></i><b style="left:${w(sin)}%;width:${w(m.iva)}%"></b><u style="left:${w(sin + m.iva)}%;width:${w(m.evitado)}%"></u>${extra ? `<s style="left:${w(sin + m.iva + m.evitado)}%;width:${w(extra)}%"></s>` : ''}</span>`;
+}
+const ivaLeg = (m, ideas) => `<div class="leg"><span style="--c:var(--ink)">Sin IVA ${eur(m.sin)}</span><span style="--c:var(--blue)">IVA que pagáis ${eur(m.iva)}</span>${m.evitado ? `<span class="hat">IVA que no pagáis (sin factura) ${eur(m.evitado)}</span>` : ''}${ideas ? `<span class="dot">Ideas sin sumar ${eur(ideas)} sin IVA</span>` : ''}</div>`;
 function barsHTML(b) {
-  const caps = b.caps.filter(c => c.previsto + c.ideas > 0).sort((x, y) => y.previsto - x.previsto); const mx = Math.max(1, ...caps.map(c => c.previsto + c.ideas));
-  return `<div class="bars">${caps.map(c => `<div class="r"><span>${h(c.nombre)}</span><span class="t"><i style="width:${c.previsto / mx * 100}%"></i><u style="left:${c.previsto / mx * 100}%;width:${c.ideas / mx * 100}%"></u></span><span class="n">${eur(c.previsto)}</span></div>`).join('')}</div>`;
+  const caps = b.caps.filter(c => c.m.con + c.mi.sin > 0).sort((x, y) => y.m.con - x.m.con); const mx = Math.max(1, ...caps.map(c => c.m.con + c.mi.sin));
+  return `<div class="bars2">${caps.map(c => `<div class="r"><div class="row" style="justify-content:space-between;gap:8px"><span>${h(c.nombre)}</span><span class="n"><b>${eur(c.m.v)}</b> <span class="s">a pagar</span></span></div>${ivaBar(c.m, mx, c.mi.sin)}<div class="s">${eur(c.m.sin)} sin IVA · ${eur(c.m.con)} con IVA${c.mi.sin ? ` · ideas ${eur(c.mi.sin)}` : ''}</div></div>`).join('')}</div>`;
+}
+function ivaTiles(t, sub) {
+  return `<div class="ivat"><div><div class="k">Sin IVA</div><div class="v">${eur(t.sin)}</div><div class="s">${sub || 'base de todo'}</div></div>
+    <div><div class="k">Con IVA</div><div class="v">${eur(t.con)}</div><div class="s">si todo llevara factura</div></div>
+    <div class="on"><div class="k">A pagar</div><div class="v">${eur(t.v)}</div><div class="s">IVA solo en lo que lleva factura</div></div></div>`;
+}
+function hojaHTML(b) {
+  const H = S.cfg.hoja; if (!H) return '';
+  const k = 1 + num(S.cfg.colchon) / 100; const grp = o => Object.values(S.partidas).filter(p => p.origen === o && cuenta(p)).reduce((s, p) => s + partSplit(p).base, 0);
+  const cun = grp('cunado'), dec = grp('decision'), otros = Object.values(S.partidas).filter(p => !['cunado', 'decision'].includes(p.origen) && cuenta(p)).reduce((s, p) => s + partSplit(p).base, 0);
+  const nIdeas = Object.values(S.partidas).filter(p => p.origen === 'claude' && p.estado === 'idea').length;
+  return `<div class="panel"><h3>De dónde sale el presupuesto</h3>
+    <div class="stat"><div><div class="k">Hoja de tu cuñado</div><div class="v">${eur(cun * k)}</div><div class="s">${eur(cun)} + ${num(S.cfg.colchon)} %</div></div>
+    <div><div class="k">Vuestras decisiones</div><div class="v">${eur(dec * k)}</div><div class="s">aerotermia, placas, certificados</div></div>${otros ? `<div><div class="k">Otras partidas</div><div class="v">${eur(otros * k)}</div></div>` : ''}</div>
+    <p class="s">Todo sin IVA. La hoja original suma ${eur(H.total)} (${eur(H.ejecucion)} + ${num(H.contingencias)} % de contingencias)${Math.abs(cun * k - H.total) > 1 ? '; habéis cambiado partidas desde entonces' : ''}. ${nIdeas} ideas de Claude que no estaban en la hoja esperan como «idea» en Presupuesto.</p></div>`;
+}
+function ayResumenHTML() {
+  if (typeof simCalc !== 'function') return ''; const r = simCalc();
+  return `<div class="panel"><h3>Ayudas que os tocan</h3><p>Por ventanas, aerotermia y placas podéis recuperar <b>${keur(r.min)}–${keur(r.max)}</b> en ${r.ded[2] ? '3' : '2'} años, sobre ${eur(r.coste)} con factura.</p>
+    <p class="s">Lo principal es la deducción del 60 % del IRPF: pedid el certificado energético antes de empezar la obra. Fichas, condiciones y novedades de cada sábado en <a href="#ayudas">Ayudas</a>.</p></div>`;
 }
 function vResumen(main) {
   if (S.empty) { main.innerHTML = `<section class="band"><div class="empty"><h2>Aún no hay datos</h2><p>Empieza creando una planta en Planos.</p><div class="row" style="justify-content:center;margin-top:12px"><a class="btn pri" href="#planos">Ir a Planos</a></div></div></section>`; return; }
   const f = S.ui.fase; const b = budget(), b1 = budget('1'), b2 = budget('2'), bf = f === 'todas' ? b : budget(f);
   const P = num(S.cfg.presupuesto);
-  const head = b.libre < 0 ? `Con todo lo previsto la reforma sale por ${eur(b.total)}: ${eur(-b.libre)} más de lo que tienes` : `Previsto ${eur(b.total)} de ${eur(P)}: quedan ${eur(b.libre)}`;
+  const head = b.libre < 0 ? `A pagar ${eur(b.total)}: ${eur(-b.libre)} más de los ${eur(P)} que tenéis` : `A pagar ${eur(b.total)} de ${eur(P)}: quedan ${eur(b.libre)}`;
   const av = avisos(); const showAll = S.ui.open.avisos; const avs = showAll ? av : av.slice(0, 6);
   const pasos = []; KB.guia.forEach(F => F.pasos.forEach(p => { if (!(S.cfg.guia || {})[p.id] && pasos.length < 4) pasos.push(Object.assign({ fase: F.fase }, p)); }));
   const util = roomsAll().filter(e => !isExt(e)).reduce((s, e) => s + area(e.pts), 0); const fotos = roomsAll().reduce((s, e) => s + (e.fotos || []).length, 0);
@@ -56,17 +82,21 @@ function vResumen(main) {
   main.innerHTML = `
   <section class="band" style="padding-left:0;padding-right:0">
     <h2>${h(head)}</h2>
-    <p class="muted">Fase 1 (antes de entrar a vivir): <b>${eur(b1.total)}</b> · Fase 2 (más adelante): <b>${eur(b2.total)}</b> · Ideas sin sumar: ${eur(b.ideas)}. Incluye ${num(S.cfg.colchon)} % de colchón${b.icio ? `, ICIO y tasa (${eur(b.icio)})` : ', sin ICIO'}. ${S.cfg.factura !== false ? `IVA incluido (${eur(b.iva)})` : `Obra sin factura: sin IVA salvo compras en tienda (${eur(b.iva)} de IVA en compras)`}.</p>
-    <div style="margin-top:14px">${meterHTML(b)}</div>
+    <p class="muted">Fase 1 (antes de entrar a vivir): <b>${eur(b1.total)}</b> · Fase 2 (más adelante): <b>${eur(b2.total)}</b> · Ideas sin sumar: ${eur(b.ideasM.sin)} sin IVA. Incluye ${num(S.cfg.colchon)} % de colchón${b.icio ? `, ICIO y tasa (${eur(b.icio)})` : ', sin ICIO'}. ${S.cfg.factura !== false ? 'Obra con factura.' : 'Obra de los amigos sin factura: el IVA solo se paga en compras y empresas.'}</p>
+    ${ivaTiles(b.tot, 'con ' + num(S.cfg.colchon) + ' % de colchón')}
+    <div style="margin-top:12px">${ivaBar(b.tot, b.tot.con)}${ivaLeg(b.tot)}</div>
+    <h3 style="margin-top:18px">Frente a vuestro presupuesto</h3>
+    <div style="margin-top:8px">${meterHTML(b)}</div>
   </section>
   <section class="g2" style="align-items:start">
     <div class="panel"><div class="row" style="justify-content:space-between"><h3>Por capítulos</h3><div class="chips">${['todas', '1', '2'].map(x => `<button class="chip ${f === x ? 'on' : ''}" data-act="fase" data-v="${x}">${x === 'todas' ? 'Todo' : 'Fase ' + x}</button>`).join('')}</div></div>
-      <p class="s">Barra rayada: ideas que aún no suman.</p>${barsHTML(bf)}
-      <p class="s" style="margin-top:10px">Total ${f === 'todas' ? '' : 'fase ' + f + ' '}con colchón: <b>${eur(bf.total)}</b></p></div>
+      <p class="s">Negro sin IVA, azul IVA que pagáis, rayado IVA que no pagáis, punteado ideas que aún no suman.</p>${barsHTML(bf)}
+      <p class="s" style="margin-top:10px">Total ${f === 'todas' ? '' : 'fase ' + f + ' '}con colchón: <b>${eur(bf.total)}</b> a pagar · ${eur(bf.tot.sin)} sin IVA · ${eur(bf.tot.con)} con IVA</p></div>
     <div class="panel"><div class="row" style="justify-content:space-between"><h3>Avisos</h3><span class="s">${av.length} en total</span></div>
       ${avs.map(a => `<div class="av"><span class="tag ${a.n}">${a.n === 'alto' ? 'Importante' : a.n === 'medio' ? 'Revisar' : 'Info'}</span><div><b>${h(a.t)}</b><div class="s">${h(a.d)}</div>${a.room ? `<button class="ghost sm" data-act="goroom" data-id="${h(a.room)}">Ver estancia</button>` : ''}</div></div>`).join('') || '<p class="s">Sin avisos.</p>'}
       ${av.length > 6 ? `<button class="ghost" data-act="toggle" data-k="avisos">${showAll ? 'Ver menos' : 'Ver todos'}</button>` : ''}</div>
   </section>
+  <section class="g2" style="align-items:start;margin-top:16px">${hojaHTML(b)}${ayResumenHTML()}</section>
   <section class="g2" style="align-items:start;margin-top:16px">
     <div class="panel"><h3>Próximos pasos</h3>${pasos.map(p => `<label class="ck"><input type="checkbox" data-ch="guia" data-id="${p.id}" ${ro()}> <span><b>${h(p.t)}</b><br><span class="s">${h(p.fase)} · ${h(p.q)}</span></span></label>`).join('')}<a class="btn sm" href="#guia" style="margin-top:8px">Ver la guía completa</a></div>
     <div class="panel"><h3>La casa en números</h3><div class="stat">
@@ -78,14 +108,14 @@ function vResumen(main) {
     <div class="panel"><h3>Ajustes</h3><div class="g2">
       <label class="f"><span>Presupuesto total (€)</span><input inputmode="decimal" value="${h(S.cfg.presupuesto)}" ${fieldAttrs('cfg', 'main', 'presupuesto', 'num')}></label>
       <label class="f"><span>Colchón de imprevistos (%)</span><input inputmode="decimal" value="${h(S.cfg.colchon)}" ${fieldAttrs('cfg', 'main', 'colchon', 'num')}></label>
-      <label class="f"><span>IVA de la reforma (%)</span><input inputmode="decimal" value="${h(S.cfg.iva)}" ${fieldAttrs('cfg', 'main', 'iva', 'num')}></label>
+      <label class="f"><span>IVA por defecto de la obra (%)</span><input inputmode="decimal" value="${h(S.cfg.iva)}" ${fieldAttrs('cfg', 'main', 'iva', 'num')}></label>
       <label class="f"><span>ICIO + tasa (%)</span><div class="row" style="flex-wrap:nowrap"><input inputmode="decimal" value="${h(S.cfg.icio)}" ${fieldAttrs('cfg', 'main', 'icio', 'num')}><input inputmode="decimal" value="${h(S.cfg.tasa)}" ${fieldAttrs('cfg', 'main', 'tasa', 'num')}></div></label>
       <label class="f"><span>Inicio de obra</span><input type="month" value="${h(S.cfg.inicio)}" ${fieldAttrs('cfg', 'main', 'inicio')}></label>
       <label class="f"><span>Altura de techo por defecto (m)</span><input inputmode="decimal" value="${h(S.cfg.alturaDef)}" ${fieldAttrs('cfg', 'main', 'alturaDef', 'num')}></label>
     </div>
     <label class="ck"><input type="checkbox" ${S.cfg.icioOn !== false ? 'checked' : ''} ${fieldAttrs('cfg', 'main', 'icioOn', 'bool')}> Sumar ICIO y tasa automáticamente</label>
-    <label class="ck"><input type="checkbox" ${S.cfg.factura !== false ? 'checked' : ''} ${fieldAttrs('cfg', 'main', 'factura', 'bool')}> Obra con factura (sumar IVA)</label>
-    <p class="s">Sin factura, las partidas marcadas «IVA siempre» (compras en tienda) y el material de los acabados siguen llevando IVA. Se cambia partida a partida.</p>
+    <label class="ck"><input type="checkbox" ${S.cfg.factura !== false ? 'checked' : ''} ${fieldAttrs('cfg', 'main', 'factura', 'bool')}> La obra general va con factura (pagar IVA)</label>
+    <p class="s">Afecta a las partidas con «Según ajuste general». Las marcadas «IVA siempre» (tiendas, empresas, equipos) lo pagan siempre. Los importes se guardan sin IVA, así que cambiar esto no toca ninguna cifra base.</p>
     <h3 style="margin-top:12px">Vuestro hogar</h3><p class="s">Cambia los consejos y avisos.</p>
     <label class="ck"><input type="checkbox" ${H.ninos ? 'checked' : ''} ${fieldAttrs('cfg', 'main', 'hogar.ninos', 'bool')}> Niños pequeños</label>
     <label class="ck"><input type="checkbox" ${H.mascota ? 'checked' : ''} ${fieldAttrs('cfg', 'main', 'hogar.mascota', 'bool')}> Perro</label>
@@ -237,20 +267,21 @@ function vMateriales(main) {
   const ids = S.ui.compRooms.ids; const mats = KB.materiales.filter(m => m.cat === cat);
   const sels = Object.entries(S.selecciones).filter(([, s]) => s.cat === cat);
   const byPl = plantasOrd().map(p => ({ p, rs: roomsOf(p.id).filter(e => !isExt(e)) })).filter(x => x.rs.length);
-  const tot = Object.values(S.selecciones).filter(s => s.cuenta !== false).reduce((s, x) => s + selCalc(x).cost, 0);
+  const totS = Object.values(S.selecciones).filter(s => s.cuenta !== false).map(selSplit); const tot = totS.reduce((s, x) => s + x.base, 0), totC = totS.reduce((s, x) => s + x.con, 0);
+  const nRef = Object.values(S.selecciones).filter(s => s.cuenta === false).length;
   main.innerHTML = `
   <section class="band" style="padding-left:0;padding-right:0">
-    <h2>Acabados: ${eur(tot)} en lo elegido</h2><p class="muted">Elige dónde va cada material, pon el precio que te den y se calcula con los m² del plano, la merma y la mano de obra.</p>
+    <h2>Acabados${tot ? `: ${eur(tot)} sin IVA en lo que suma` : ''}</h2><p class="muted">Compara materiales con los m² del plano, la merma y la mano de obra. Precios de tus elecciones sin IVA.${nRef ? ` ${nRef} ${nRef === 1 ? 'elección es' : 'elecciones son'} solo de referencia: el presupuesto usa las mediciones de tu cuñado.` : ''}${tot ? ` Con IVA: ${eur(totC)}.` : ''}</p>
     <div class="chips" style="margin-top:12px">${Object.entries(CAT_N).map(([k, l]) => `<button class="chip ${cat === k ? 'on' : ''}" data-act="matcat" data-v="${k}">${l}</button>`).join('')}</div>
   </section>
   <div class="g2" style="align-items:start">
     <div class="panel"><h3>Comparar ${h(CAT_N[cat].toLowerCase())}</h3><p class="s">Estancias incluidas (toca para quitar o poner):</p>
       ${byPl.map(({ p, rs }) => `<div style="margin-top:6px"><span class="s">${h(p.nombre)}</span><div class="chips">${rs.map(e => `<button class="chip ${ids.includes(e._id) ? 'on' : ''}" data-act="comproom" data-id="${h(e._id)}">${h(e.nombre)}</button>`).join('')}</div></div>`).join('')}
-      <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Material</th><th class="n">Precio/${cat === 'rodapie' ? 'ml' : 'm²'}</th><th class="n">Total aprox.</th><th></th></tr></thead><tbody>
-      ${mats.map(m => { const c = compCost(m, ids); const fakeSel = { cat: m.cat, mat: m.id, cuenta: true }; let n = 0; ids.forEach(id => { const e = S.estancias[id]; if (e) n += avisosSel(fakeSel, Object.assign(e, { _id: id })).filter(a => a.n !== 'info').length; }); return `<tr><td><b>${h(m.nombre)}</b>${n ? ` <span class="tag medio">${n} ${n === 1 ? 'aviso' : 'avisos'}</span>` : ''}</td><td class="n">${eur(m.mat[0] + m.mo[0])}–${eur(m.mat[1] + m.mo[1])}</td><td class="n"><b>${keur(c.min)}–${keur(c.max)}</b></td><td><button class="sm" data-act="newsel" data-v="${m.id}" ${ro()}>Elegir</button></td></tr>`; }).join('')}
-      </tbody></table></div><p class="s">${ids.length} estancias, ${fmt(ids.reduce((s, id) => s + (S.estancias[id] ? selBase({ cat }, S.estancias[id]) : 0), 0), 1)} ${cat === 'rodapie' ? 'ml' : 'm²'}. Precios orientativos con IVA, material + colocación.</p></div>
+      <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Material</th><th class="n">Precio/${cat === 'rodapie' ? 'ml' : 'm²'} sin IVA</th><th class="n">Total sin IVA</th><th></th></tr></thead><tbody>
+      ${mats.map(m => { const c = compCost(m, ids); const fakeSel = { cat: m.cat, mat: m.id, cuenta: true }; let n = 0; ids.forEach(id => { const e = S.estancias[id]; if (e) n += avisosSel(fakeSel, Object.assign(e, { _id: id })).filter(a => a.n !== 'info').length; }); return `<tr><td><b>${h(m.nombre)}</b>${n ? ` <span class="tag medio">${n} ${n === 1 ? 'aviso' : 'avisos'}</span>` : ''}</td><td class="n">${eur((m.mat[0] + m.mo[0]) / 1.1)}–${eur((m.mat[1] + m.mo[1]) / 1.1)}<div class="s">${eur(m.mat[0] + m.mo[0])}–${eur(m.mat[1] + m.mo[1])} con IVA</div></td><td class="n"><b>${keur(c.min / 1.1)}–${keur(c.max / 1.1)}</b><div class="s">${keur(c.min)}–${keur(c.max)} con IVA</div></td><td><button class="sm" data-act="newsel" data-v="${m.id}" ${ro()}>Elegir</button></td></tr>`; }).join('')}
+      </tbody></table></div><p class="s">${ids.length} estancias, ${fmt(ids.reduce((s, id) => s + (S.estancias[id] ? selBase({ cat }, S.estancias[id]) : 0), 0), 1)} ${cat === 'rodapie' ? 'ml' : 'm²'}. Precios orientativos de Madrid 2026, material + colocación, sin IVA (debajo, con el 10 %).</p></div>
     <div class="panel"><h3>Tus elecciones de ${h(CAT_N[cat].toLowerCase())}</h3>
-      ${sels.map(([id, s]) => { const r = selCalc(s); return `<div class="prow ${s.cuenta === false ? 'idea' : ''}" data-act="opensel" data-id="${h(id)}" style="cursor:pointer"><div><b>${h(s.nombre)}</b><div class="s">${r.rows.length} estancias · ${fmt(r.base, 1)} ${r.ud}${s.cuenta === false ? ' · no cuenta' : ''}</div></div><span class="sw" style="background:${h(/^#[0-9a-f]{6}$/i.test(s.color || '') ? s.color : 'transparent')}"></span><b class="n v">${eur(r.cost)}</b></div>`; }).join('') || '<p class="s">Aún nada. Pulsa "Elegir" en un material.</p>'}
+      ${sels.map(([id, s]) => { const r = selCalc(s); const sp = selSplit(s); return `<div class="prow ${s.cuenta === false ? 'idea' : ''}" data-act="opensel" data-id="${h(id)}" style="cursor:pointer"><div><b>${h(s.nombre)}</b><div class="s">${r.rows.length} estancias · ${fmt(r.base, 1)} ${r.ud}${s.cuenta === false ? ' · referencia, no suma' : ''}</div></div><span class="sw" style="background:${h(/^#[0-9a-f]{6}$/i.test(s.color || '') ? s.color : 'transparent')}"></span>${moneyHTML(sp)}</div>`; }).join('') || '<p class="s">Aún nada. Pulsa "Elegir" en un material.</p>'}
     </div>
   </div>
   <section style="margin-top:18px"><h3>Qué hay que saber de cada uno</h3><div class="g2" style="margin-top:10px">
@@ -268,19 +299,27 @@ function vPresupuesto(main) {
   const stat = (k, v, c = '') => `<div><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`;
   main.innerHTML = `
   <section class="band" style="padding-left:0;padding-right:0">
-    <h2>${f === 'todas' ? 'Presupuesto completo' : 'Fase ' + f}: ${eur(b.total)} con colchón</h2>
+    <h2>${f === 'todas' ? 'Presupuesto completo' : 'Fase ' + f}: ${eur(b.total)} a pagar con colchón</h2>
     <div class="row" style="justify-content:space-between;margin-top:10px"><div class="chips">${['todas', '1', '2'].map(x => `<button class="chip ${f === x ? 'on' : ''}" data-act="fase" data-v="${x}">${x === 'todas' ? 'Todo' : x === '1' ? 'Fase 1 · antes de entrar' : 'Fase 2 · después'}</button>`).join('')}</div>
     <div class="row"><button class="pri sm" data-act="newpart" ${ro()}>+ Partida</button><button class="sm" data-act="sug">Sugerencias</button><button class="sm" data-act="copylist">Copiar lista para pedir precios</button>${S.downloads ? '<button class="sm" data-act="dlcsv">Descargar CSV</button>' : ''}</div></div>
-    <div class="stat">${stat('Presupuesto', eur(S.cfg.presupuesto))}${stat('Previsto', eur(b.previsto))}${stat('Colchón ' + num(S.cfg.colchon) + ' %', eur(b.colchon))}${stat(S.cfg.factura !== false ? 'IVA incluido' : 'IVA en compras', eur(b.iva))}${S.cfg.factura === false ? stat('IVA que no se paga', eur(b.ivaEvitado)) : ''}${stat(b.libre < 0 ? 'Te pasas' : 'Libre', eur(Math.abs(b.libre)), b.libre < 0 ? 'alto' : '')}${stat('Contratado', eur(b.comprometido))}${stat('Pagado', eur(b.pagado))}${stat('Ideas sin sumar', eur(b.ideas))}</div>
-    <p class="s">${S.cfg.factura !== false ? 'Importes con IVA.' : 'Obra sin factura: importes sin IVA, salvo las partidas con «IVA siempre» (compras en tienda) y el material de los acabados.'} Si eliges una oferta, cuenta la oferta; si no, la estimación. Las ideas no suman hasta que las pases a "previsto".</p>
+    ${ivaTiles(b.tot, 'con ' + num(S.cfg.colchon) + ' % de colchón')}
+    <div style="margin-top:10px">${ivaBar(b.tot, b.tot.con)}${ivaLeg(b.tot, b.ideasM.sin)}</div>
+    <div class="stat">${stat('Presupuesto', eur(S.cfg.presupuesto))}${stat(b.libre < 0 ? 'Os pasáis' : 'Libre', eur(Math.abs(b.libre)), b.libre < 0 ? 'alto' : '')}${stat('Colchón ' + num(S.cfg.colchon) + ' %', eur(b.colchon))}${stat('Contratado', eur(b.comprometido))}${stat('Pagado', eur(b.pagado))}${stat('Ideas sin IVA', eur(b.ideasM.sin))}</div>
+    <p class="s">En cada partida: <b>en negrita lo que pagáis</b> (con IVA si lleva factura, sin IVA si no). Si eliges una oferta, cuenta la oferta. Las ideas no suman hasta que las pases a «previsto». Toca una partida para cambiar su importe.</p>
   </section>
   ${b.caps.filter(c => c.rows.length || c.previsto > 0).map(c => {
     const open = S.ui.open['cap-' + c.id] !== false; const sels = b.sels.filter(x => x.cap === c.id);
-    return `<div class="cap"><header data-act="toggle" data-k="cap-${c.id}" data-def="1"><h3>${h(c.nombre)}</h3><span><b>${eur(c.previsto)}</b>${c.ideas ? ` <span class="s">+ ${eur(c.ideas)} en ideas</span>` : ''}</span></header>
-    ${open ? c.rows.sort((x, y) => (cuenta(y.p) - cuenta(x.p)) || y.v - x.v).map(({ id, p, v }) => `<div class="prow ${cuenta(p) ? '' : 'idea'}" data-act="openpart" data-id="${h(id)}" style="cursor:pointer"><div><b>${h(p.titulo)}</b><div class="st s">${h(estN(p.estado))} · ${p.prioridad === 'recomendable' ? 'recomendable' : 'básica'} · fase ${h(p.fase || 1)}${(p.ofertas || []).length ? ` · ${(p.ofertas || []).length} ${(p.ofertas || []).length === 1 ? 'oferta' : 'ofertas'}` : ''}${conFactura(p) !== (S.cfg.factura !== false) ? (conFactura(p) ? ' · IVA siempre' : ' · sin factura') : ''}${p.notas ? ' · ' + h(p.notas) : ''}</div></div><span></span><b class="n v">${eur(v)}</b></div>`).join('') +
-      sels.map(x => `<div class="prow" data-act="opensel" data-id="${h(x.id)}" style="cursor:pointer"><div><b>${h(x.s.nombre)}</b><div class="s">Calculado en Materiales · ${fmt(selCalc(x.s).base, 1)} ${x.s.cat === 'rodapie' ? 'ml' : 'm²'}</div></div><span></span><b class="n">${eur(x.v)}</b></div>`).join('') +
+    return `<div class="cap"><header data-act="toggle" data-k="cap-${c.id}" data-def="1"><h3>${h(c.nombre)}</h3><span class="n2"><b>${eur(c.m.v)}</b><span class="s">${eur(c.m.sin)} sin IVA · ${eur(c.m.con)} con IVA</span>${c.mi.sin ? `<span class="s">+ ${eur(c.mi.sin)} en ideas</span>` : ''}</span></header>
+    ${ivaBar(c.m, Math.max(1, c.m.con + c.mi.sin), c.mi.sin)}
+    ${open ? c.rows.sort((x, y) => (cuenta(y.p) - cuenta(x.p)) || String(x.p.codigo || 'zz').localeCompare(String(y.p.codigo || 'zz')) || y.sp.con - x.sp.con).map(({ id, p, sp }) => `<div class="prow ${cuenta(p) ? '' : 'idea'}" data-act="openpart" data-id="${h(id)}" style="cursor:pointer"><div><b>${p.codigo ? `<span class="cod">${h(p.codigo)}</span> ` : ''}${h(p.titulo)}</b><div class="st s">${h(estN(p.estado))} · fase ${h(p.fase || 1)}${hasMed(p) && !Number.isInteger(p.elegida) ? ` · ${fmt(num(p.med), 2)} ${h(p.ud || 'ud')} × ${eur2(num(p.precio))}` : ''}${(p.ofertas || []).length ? ` · ${(p.ofertas || []).length} ${(p.ofertas || []).length === 1 ? 'oferta' : 'ofertas'}` : ''}${p.notas ? ' · ' + h(p.notas) : ''}</div></div><span class="tag ${sp.factura ? 'fx' : 'nf'}">${sp.factura ? 'Con factura' : 'Sin factura'}</span>${moneyHTML(sp)}</div>`).join('') +
+      sels.map(x => `<div class="prow" data-act="opensel" data-id="${h(x.id)}" style="cursor:pointer"><div><b>${h(x.s.nombre)}</b><div class="s">Calculado en Materiales · ${fmt(selCalc(x.s).base, 1)} ${x.s.cat === 'rodapie' ? 'ml' : 'm²'}</div></div><span class="tag ${x.sp.factura ? 'fx' : 'nf'}">${x.sp.factura ? 'Con factura' : 'Material con IVA'}</span>${moneyHTML(x.sp)}</div>`).join('') +
       (c.id === 'gestion' && b.icio ? `<div class="prow"><div><b>ICIO y tasa (${fmt(num(S.cfg.icio) + num(S.cfg.tasa), 2)} %)</b><div class="s">Sobre ${eur(b.obraSinIva)} de obra sin IVA. Automático: se cambia en Resumen.</div></div><span></span><b class="n">${eur(b.icio)}</b></div>` : '') : ''}</div>`;
   }).join('')}`;
+}
+const eur2 = n => (Math.round((n || 0) * 100) / 100).toLocaleString('es-ES', { minimumFractionDigits: Number.isInteger(Math.round((n || 0) * 100) / 100) ? 0 : 2, maximumFractionDigits: 2 }) + ' €';
+/* importe de una partida: sin IVA y con IVA; en negrita lo que se paga */
+function moneyHTML(sp) {
+  return `<span class="n2"><span class="${sp.factura ? '' : 'pay'}">${eur(sp.base)} <small>sin IVA</small></span><span class="${sp.factura ? 'pay' : ''}">${eur(sp.con)} <small>con IVA</small></span></span>`;
 }
 const estN = s => ({ idea: 'idea', previsto: 'previsto', pidiendo: 'pidiendo precios', contratado: 'contratado', hecho: 'hecho', descartada: 'descartada' }[s] || 'previsto');
 
@@ -304,7 +343,6 @@ function openSheet(s) { S.ui.sheet = s; renderSheet(); }
 function closeSheet() { S.ui.sheet = null; renderSheet(); }
 function renderSheet() {
   const el = $('#sheet'); const s = S.ui.sheet; if (!s) { el.hidden = true; el.innerHTML = ''; return; }
-  if (isEditing() && el.contains(document.activeElement)) return;
   el.hidden = false; let body = '', title = '';
   const d = s.d || {};
   const sd = (path, type = 'text') => `data-ch="sd" data-path="${path}" data-type="${type}"`;
@@ -312,14 +350,16 @@ function renderSheet() {
     const m = matInfo(d.mat) || {}; title = s.id ? 'Editar acabado' : 'Nuevo acabado';
     const r = selCalc(d); const fake = Object.assign({}, d); const av = []; (d.estancias || []).forEach(id => { const e = S.estancias[id]; if (e) avisosSel(fake, Object.assign(e, { _id: id })).forEach(a => av.push(a)); });
     const byPl = plantasOrd().map(p => ({ p, rs: roomsOf(p.id).filter(e => !isExt(e)) })).filter(x => x.rs.length);
-    body = `<p class="s">${h(m.nombre || '')} · orientativo: material ${eur((m.mat || [0])[0])}–${eur((m.mat || [0, 0])[1])}, colocación ${eur((m.mo || [0])[0])}–${eur((m.mo || [0, 0])[1])}</p>
+    const ssp = selSplit(d);
+    body = `<p class="s">${h(m.nombre || '')} · orientativo sin IVA: material ${eur((m.mat || [0])[0] / 1.1)}–${eur((m.mat || [0, 0])[1] / 1.1)}, colocación ${eur((m.mo || [0])[0] / 1.1)}–${eur((m.mo || [0, 0])[1] / 1.1)}</p>
     <label class="f"><span>Nombre o modelo concreto</span><input value="${h(d.nombre)}" ${sd('nombre')}></label>
-    <div class="g3"><label class="f"><span>Material (€/${r.ud})</span><input inputmode="decimal" value="${h(d.precioMat)}" ${sd('precioMat', 'num')}></label><label class="f"><span>Colocación (€/${r.ud})</span><input inputmode="decimal" value="${h(d.precioMo)}" ${sd('precioMo', 'num')}></label><label class="f"><span>Merma (%)</span><input inputmode="decimal" value="${h(d.merma)}" ${sd('merma', 'num')}></label></div>
+    <div class="g3"><label class="f"><span>Material (€/${r.ud} sin IVA)</span><input inputmode="decimal" value="${h(d.precioMat)}" ${sd('precioMat', 'num')}></label><label class="f"><span>Colocación (€/${r.ud} sin IVA)</span><input inputmode="decimal" value="${h(d.precioMo)}" ${sd('precioMo', 'num')}></label><label class="f"><span>Merma (%)</span><input inputmode="decimal" value="${h(d.merma)}" ${sd('merma', 'num')}></label></div>
     <div class="g3">${d.cat === 'pared' ? `<label class="f"><span>Altura de aplicación (m, vacío = toda)</span><input inputmode="decimal" value="${h(d.alturaAplic || '')}" ${sd('alturaAplic', 'num')}></label>` : ''}<label class="f"><span>Color</span><input type="color" value="${h(/^#[0-9a-f]{6}$/i.test(d.color || '') ? d.color : (m.color || '#cccccc'))}" ${sd('color')}></label><label class="f"><span>Fase</span><select ${sd('fase')}>${opt(1, 'Fase 1', d.fase || 1)}${opt(2, 'Fase 2', d.fase || 1)}</select></label><label class="f"><span>Factura</span><select ${sd('factura')}>${opt('', 'Según ajuste general', d.factura || '')}${opt('si', 'Con factura', d.factura || '')}${opt('no', 'Sin factura (material con IVA)', d.factura || '')}</select></label></div>
     ${d.cat === 'suelo' ? `<label class="ck"><input type="checkbox" ${d.sobreExistente ? 'checked' : ''} ${sd('sobreExistente', 'bool')}> Colocar encima del suelo actual (sin levantarlo)</label>` : ''}
-    <label class="ck"><input type="checkbox" ${d.cuenta !== false ? 'checked' : ''} ${sd('cuenta', 'bool')}> Cuenta en el presupuesto</label>
+    <label class="ck"><input type="checkbox" ${d.cuenta !== false ? 'checked' : ''} ${sd('cuenta', 'bool')}> Cuenta en el presupuesto</label>${d.cuenta === false ? '<p class="s">Ahora es solo de referencia. Si la marcas, descarta la partida equivalente de tu cuñado para no sumarlo dos veces.</p>' : ''}
     <div><span class="s">Dónde va</span>${byPl.map(({ p, rs }) => `<div style="margin-top:4px"><span class="s">${h(p.nombre)}</span><div class="chips">${rs.map(e => `<button class="chip ${(d.estancias || []).includes(e._id) ? 'on' : ''}" data-act="sdroom" data-id="${h(e._id)}">${h(e.nombre)}</button>`).join('')}</div></div>`).join('')}</div>
-    <div class="scroll"><table><thead><tr><th>Estancia</th><th class="n">${r.ud}</th><th class="n">Con merma</th><th class="n">Coste</th></tr></thead><tbody>${r.rows.map(x => { const q = x.base * (1 + num(d.merma) / 100); return `<tr><td>${h(x.nombre)}</td><td class="n">${fmt(x.base, 2)}</td><td class="n">${fmt(q, 2)}</td><td class="n">${eur(q * num(d.precioMat) + x.base * num(d.precioMo))}</td></tr>`; }).join('')}<tr><td><b>Total</b></td><td class="n"><b>${fmt(r.base, 2)}</b></td><td class="n"><b>${fmt(r.qty, 2)}</b></td><td class="n"><b>${eur(r.cost)}</b></td></tr></tbody></table></div>
+    <div class="scroll" data-live><table><thead><tr><th>Estancia</th><th class="n">${r.ud}</th><th class="n">Con merma</th><th class="n">Sin IVA</th></tr></thead><tbody>${r.rows.map(x => { const q = x.base * (1 + num(d.merma) / 100); return `<tr><td>${h(x.nombre)}</td><td class="n">${fmt(x.base, 2)}</td><td class="n">${fmt(q, 2)}</td><td class="n">${eur(q * num(d.precioMat) + x.base * num(d.precioMo))}</td></tr>`; }).join('')}<tr><td><b>Total</b></td><td class="n"><b>${fmt(r.base, 2)}</b></td><td class="n"><b>${fmt(r.qty, 2)}</b></td><td class="n"><b>${eur(r.cost)}</b></td></tr></tbody></table></div>
+    <div class="ivabox" data-live>${ivaBar(ssp, ssp.con)}<p class="s">${eur(ssp.base)} sin IVA · ${eur(ssp.con)} con IVA · <b>a pagar ${eur(ssp.v)}</b>${ssp.factura ? '' : ' (sin factura: el material se compra con IVA)'}</p></div>
     ${av.length ? av.map(a => `<div class="av"><span class="tag ${a.n}">${a.n === 'alto' ? 'Importante' : a.n === 'medio' ? 'Revisar' : 'Info'}</span><div><b>${h(a.t)}</b><div class="s">${h(a.d)}</div></div></div>`).join('') : ''}
     ${m.consejo ? `<p class="note">${h(m.consejo)}</p>` : ''}
     <label class="f"><span>Notas (tienda, referencia, enlace)</span><textarea ${sd('notas')}>${h(d.notas)}</textarea></label>
@@ -327,16 +367,25 @@ function renderSheet() {
   } else if (s.kind === 'part') {
     title = s.id ? 'Partida' : 'Nueva partida'; const of = d.ofertas || [];
     const cheap = of.length ? of.reduce((bi, o, i) => (num(o.importe) * (o.ivaIncl === false ? 1 + num(S.cfg.iva) / 100 : 1)) < (num(of[bi].importe) * (of[bi].ivaIncl === false ? 1 + num(S.cfg.iva) / 100 : 1)) ? i : bi, 0) : -1;
+    const sp = partSplit(d); const ofEl = Number.isInteger(d.elegida) && of[d.elegida];
     body = `<label class="f"><span>Qué es</span><input value="${h(d.titulo)}" ${sd('titulo')}></label>
+    <div class="impbox"><h3>Importe</h3>
+      ${ofEl ? `<p class="note">Cuenta la oferta elegida (${h(ofEl.empresa || 'sin nombre')}). Para volver a la estimación, quita la marca «Elegida» de abajo.</p>` : ''}
+      <div class="g4"><label class="f"><span>Unidad</span><select ${sd('ud')}>${['', 'ud', 'm²', 'ml', 'PA'].map(u => opt(u, u || '—', d.ud || '')).join('')}</select></label>
+        <label class="f"><span>Medición</span><input inputmode="decimal" value="${h(d.med == null ? '' : d.med)}" ${sd('med', 'numnull')}></label>
+        <label class="f"><span>Precio por unidad sin IVA (€)</span><input inputmode="decimal" value="${h(d.precio == null ? '' : d.precio)}" ${sd('precio', 'numnull')}></label>
+        <label class="f"><span>Código (hoja)</span><input value="${h(d.codigo || '')}" ${sd('codigo')}></label></div>
+      <div class="g4"><label class="f"><span>Sin IVA (€)</span><input inputmode="decimal" value="${h(r2(partBase(d)))}" data-ch="sdimp" data-m="sin" ${ofEl ? 'disabled' : ''}></label>
+        <label class="f"><span>Con IVA (€)</span><input inputmode="decimal" value="${h(r2(sp.con))}" data-ch="sdimp" data-m="con" ${ofEl ? 'disabled' : ''}></label>
+        <label class="f"><span>Tipo de IVA</span><select ${sd('iva', 'num')}>${opt(10, '10 % obra en vivienda', ivaRate(d))}${opt(21, '21 % compras, equipos, técnicos', ivaRate(d))}${opt(0, 'Sin IVA (exento)', ivaRate(d))}</select></label>
+        <label class="f"><span>Factura</span><select ${sd('factura')}>${opt('', 'Según ajuste general (' + (S.cfg.factura !== false ? 'con factura' : 'sin factura') + ')', d.factura || '')}${opt('si', 'IVA siempre (tienda o empresa)', d.factura || '')}${opt('no', 'Sin factura', d.factura || '')}</select></label></div>
+      <div data-live>${ivaBar(sp, sp.con)}
+      <p><b>A pagar ${eur(sp.v)}</b> <span class="s">· ${eur(sp.base)} sin IVA · ${eur(sp.ivaT)} de IVA (${fmt(ivaRate(d), 0)} %) · ${eur(sp.con)} con IVA${sp.evitado ? ` · sin factura no pagáis ${eur(sp.evitado)}` : ''}</span></p></div></div>
     <div class="g3"><label class="f"><span>Capítulo</span><select ${sd('cap')}>${KB.capitulos.map(c => opt(c.id, c.nombre, d.cap)).join('')}</select></label>
-    <label class="f"><span>Estimación con IVA (€)</span><input inputmode="decimal" value="${h(d.estimado)}" ${sd('estimado', 'num')}></label>
     <label class="f"><span>Estado</span><select ${sd('estado')}>${['idea', 'previsto', 'pidiendo', 'contratado', 'hecho', 'descartada'].map(k => opt(k, estN(k), d.estado || 'previsto')).join('')}</select></label>
     <label class="f"><span>Prioridad</span><select ${sd('prioridad')}>${opt('basica', 'Básica', d.prioridad)}${opt('recomendable', 'Recomendable', d.prioridad)}</select></label>
     <label class="f"><span>Fase</span><select ${sd('fase', 'int')}>${opt(1, 'Fase 1 · antes de entrar', d.fase || 1)}${opt(2, 'Fase 2 · después', d.fase || 1)}</select></label>
-    <label class="f"><span>Pagado (€)</span><input inputmode="decimal" value="${h(d.pagado || 0)}" ${sd('pagado', 'num')}></label>
-    <label class="f"><span>Tipo de IVA de la estimación</span><select ${sd('iva', 'num')}>${opt(10, '10 % (obra en vivienda)', ivaRate(d))}${opt(21, '21 % (suministro, técnicos)', ivaRate(d))}${opt(0, 'Sin IVA (exento)', ivaRate(d))}</select></label>
-    <label class="f"><span>Factura</span><select ${sd('factura')}>${opt('', 'Según ajuste general (' + (S.cfg.factura !== false ? 'con factura' : 'sin factura') + ')', d.factura || '')}${opt('si', 'IVA siempre (compra en tienda)', d.factura || '')}${opt('no', 'Sin factura', d.factura || '')}</select></label></div>
-    <p class="s">Cuenta en el presupuesto: ${eur(partSplit(d).v)}${partSplit(d).iva ? ` (de ellos ${eur(partSplit(d).iva)} de IVA)` : ' sin IVA'}.</p>
+    <label class="f"><span>Pagado (€)</span><input inputmode="decimal" value="${h(d.pagado || 0)}" ${sd('pagado', 'num')}></label></div>
     <label class="f"><span>Estancia (opcional)</span><select ${sd('estancia')}>${opt('', '—', d.estancia)}${roomsAll().filter(e => !isExt(e)).map(e => opt(e._id, (S.plantas[e.plantaId] || {}).nombre + ' · ' + e.nombre, d.estancia)).join('')}</select></label>
     <h3>Ofertas</h3>${of.map((o, i) => `<div style="border-top:1px solid var(--rule);padding:8px 0"><div class="g3"><label class="f"><span>Empresa</span><input value="${h(o.empresa)}" data-ch="of" data-i="${i}" data-p="empresa"></label><label class="f"><span>Importe (€)</span><input inputmode="decimal" value="${h(o.importe)}" data-ch="of" data-i="${i}" data-p="importe" data-t="num"></label><label class="f"><span>Fecha</span><input type="date" value="${h(o.fecha || '')}" data-ch="of" data-i="${i}" data-p="fecha"></label></div>
       <div class="row"><label class="ck"><input type="checkbox" ${o.ivaIncl !== false ? 'checked' : ''} data-ch="of" data-i="${i}" data-p="ivaIncl" data-t="bool"> IVA incluido</label><label class="ck"><input type="radio" name="eleg" ${d.elegida === i ? 'checked' : ''} data-ch="ofsel" data-i="${i}"> Elegida</label>${i === cheap && of.length > 1 ? '<span class="tag info">La más barata</span>' : ''}<button class="ghost sm" data-act="delof" data-i="${i}">Quitar</button></div>
@@ -357,13 +406,28 @@ function renderSheet() {
   } else if (s.kind === 'sug') {
     title = 'Partidas que suelen hacer falta';
     const have = new Set(Object.values(S.partidas).map(p => p.paq).filter(Boolean));
-    body = `<p class="s">Calculadas con los datos del plano. Se añaden como "idea" con el punto medio del rango; luego ajústalas.</p>${KB.paquetes.map(pq => { const c = paqCalc(pq); return `<div class="prow"><div><b>${h(pq.nombre)}</b><div class="s">${h(capInfo(pq.cap).nombre)} · ${h(c.det)}${pq.nota ? ' · ' + h(pq.nota) : ''}</div></div><span class="n">${keur(c.min)}–${keur(c.max)}</span><button class="sm" data-act="addpaq" data-v="${pq.id}" ${have.has(pq.id) ? 'disabled' : ''} ${ro()}>${have.has(pq.id) ? 'Añadida' : 'Añadir'}</button></div>`; }).join('')}<div class="row"><button data-act="close">Cerrar</button></div>`;
+    body = `<p class="s">Calculadas con los datos del plano; importes con IVA (salvo los que dicen «sin IVA»). Se añaden como "idea" con el punto medio del rango, pasado a sin IVA; luego ajústalas.</p>${KB.paquetes.map(pq => { const c = paqCalc(pq); return `<div class="prow"><div><b>${h(pq.nombre)}</b><div class="s">${h(capInfo(pq.cap).nombre)} · ${h(c.det)}${pq.nota ? ' · ' + h(pq.nota) : ''}</div></div><span class="n">${keur(c.min)}–${keur(c.max)}</span><button class="sm" data-act="addpaq" data-v="${pq.id}" ${have.has(pq.id) ? 'disabled' : ''} ${ro()}>${have.has(pq.id) ? 'Añadida' : 'Añadir'}</button></div>`; }).join('')}<div class="row"><button data-act="close">Cerrar</button></div>`;
   }
-  el.innerHTML = `<div class="box" role="dialog" aria-modal="true" aria-label="${h(title)}"><div class="hd"><h2>${h(title)}</h2><button class="sm" data-act="close" aria-label="Cerrar">×</button></div>${body}</div>`;
+  const html = `<div class="box" role="dialog" aria-modal="true" aria-label="${h(title)}"><div class="hd"><h2>${h(title)}</h2><button class="sm" data-act="close" aria-label="Cerrar">×</button></div>${body}</div>`;
+  if (isEditing() && el.contains(document.activeElement)) { patchSheet(el, html); return; }
+  el.innerHTML = html;
+}
+/* mientras se escribe en la ficha: actualiza las demás casillas y los cálculos sin quitar el foco */
+function patchSheet(el, html) {
+  const tpl = document.createElement('template'); tpl.innerHTML = html;
+  const a = $$('input,select,textarea', el), b = $$('input,select,textarea', tpl.content);
+  if (a.length === b.length) a.forEach((x, i) => { const y = b[i]; if (x === document.activeElement || x.tagName !== y.tagName) return;
+    if (x.type === 'checkbox' || x.type === 'radio') x.checked = y.hasAttribute('checked');
+    else if (x.tagName === 'SELECT') { const o = y.querySelector('option[selected]') || y.querySelector('option'); if (o) x.value = o.getAttribute('value'); }
+    else if (x.tagName === 'TEXTAREA') x.value = y.textContent; else x.value = y.getAttribute('value') || ''; });
+  const la = $$('[data-live]', el), lb = $$('[data-live]', tpl.content); if (la.length === lb.length) la.forEach((x, i) => { x.innerHTML = lb[i].innerHTML; });
 }
 
 /* ====== ACCIONES ====== */
-function newPartida(o) { const id = 'p' + uid(); put('partidas', id, Object.assign({ cap: 'otros', titulo: '', estimado: 0, prioridad: 'basica', fase: 1, estado: 'idea', ofertas: [], elegida: null, pagado: 0, estancia: '', origen: 'manual', notas: '' }, o)); return id; }
+function newPartida(o) { const id = 'p' + uid(); const d = Object.assign({ cap: 'otros', titulo: '', base: 0, prioridad: 'basica', fase: 1, estado: 'idea', ofertas: [], elegida: null, pagado: 0, estancia: '', origen: 'manual', notas: '' }, o);
+  if (o && o.estimado !== undefined) { d.base = r2(num(o.estimado) / (1 + ivaRate(d) / 100)); delete d.estimado; } /* importes de sugerencias y de Claude: con IVA */
+  put('partidas', id, d); return id; }
+function normPartida(d) { d = clone(d); if (hasMed(d)) d.base = r2(num(d.med) * num(d.precio)); else if (d.base === undefined && d.estimado !== undefined) d.base = r2(num(d.estimado) / (1 + ivaRate(d) / 100)); delete d.estimado; return d; }
 const ACT = {
   fase: t => { S.ui.fase = t.dataset.v; render(); },
   toggle: t => { const k = t.dataset.k; const cur = S.ui.open[k]; S.ui.open[k] = t.dataset.def ? (cur === false ? true : false) : !cur; render(); },
@@ -396,19 +460,19 @@ const ACT = {
   matfor: t => { S.ui.matCat = t.dataset.cat; S.ui.compRooms = { cat: t.dataset.cat, ids: [S.ui.room] }; location.hash = '#materiales'; },
   matcat: t => { S.ui.matCat = t.dataset.v; render(); },
   comproom: t => { const c = S.ui.compRooms; const id = t.dataset.id; c.ids = c.ids.includes(id) ? c.ids.filter(x => x !== id) : c.ids.concat(id); render(); },
-  newsel: t => { const m = matInfo(t.dataset.v); openSheet({ kind: 'sel', d: { cat: m.cat, mat: m.id, nombre: m.nombre, precioMat: Math.round((m.mat[0] + m.mat[1]) / 2 * 10) / 10, precioMo: Math.round((m.mo[0] + m.mo[1]) / 2 * 10) / 10, merma: m.merma, estancias: (S.ui.compRooms || {}).ids ? S.ui.compRooms.ids.slice() : [], cuenta: true, color: m.color || '', fase: 1, notas: '' } }); },
+  newsel: t => { const m = matInfo(t.dataset.v); openSheet({ kind: 'sel', d: { cat: m.cat, mat: m.id, nombre: m.nombre, precioMat: Math.round((m.mat[0] + m.mat[1]) / 2 / 1.1 * 10) / 10, precioMo: Math.round((m.mo[0] + m.mo[1]) / 2 / 1.1 * 10) / 10, merma: m.merma, estancias: (S.ui.compRooms || {}).ids ? S.ui.compRooms.ids.slice() : [], cuenta: true, color: m.color || '', fase: 1, notas: '' } }); },
   opensel: t => { openSheet({ kind: 'sel', id: t.dataset.id, d: clone(S.selecciones[t.dataset.id]) }); },
   sdroom: t => { const d = S.ui.sheet.d; const id = t.dataset.id; d.estancias = (d.estancias || []).includes(id) ? d.estancias.filter(x => x !== id) : (d.estancias || []).concat(id); renderSheet(); },
   savesel: () => { const s = S.ui.sheet; const id = s.id || 's' + uid(); const d = clone(s.d); delete d._id; put('selecciones', id, d); closeSheet(); render(); },
   delsel: () => { const s = S.ui.sheet; if (!s.confirm) { s.confirm = true; renderSheet(); return; } del('selecciones', s.id); closeSheet(); render(); },
-  newpart: () => openSheet({ kind: 'part', d: { cap: 'otros', titulo: '', estimado: 0, prioridad: 'basica', fase: 1, estado: 'previsto', ofertas: [], elegida: null, pagado: 0, estancia: '', notas: '', origen: 'manual' } }),
+  newpart: () => openSheet({ kind: 'part', d: { cap: 'otros', codigo: '', titulo: '', ud: '', med: null, precio: null, base: 0, prioridad: 'basica', fase: 1, estado: 'previsto', ofertas: [], elegida: null, pagado: 0, estancia: '', notas: '', origen: 'manual' } }),
   openpart: t => openSheet({ kind: 'part', id: t.dataset.id, d: clone(S.partidas[t.dataset.id]) }),
   addof: () => { const d = S.ui.sheet.d; (d.ofertas = d.ofertas || []).push({ empresa: '', importe: 0, ivaIncl: true, fecha: hoy(), nota: '' }); renderSheet(); },
   delof: t => { const d = S.ui.sheet.d; const i = +t.dataset.i; d.ofertas.splice(i, 1); if (d.elegida === i) d.elegida = null; else if (d.elegida > i) d.elegida--; renderSheet(); },
-  savepart: () => { const s = S.ui.sheet; const id = s.id || 'p' + uid(); put('partidas', id, clone(s.d)); closeSheet(); render(); },
+  savepart: () => { const s = S.ui.sheet; const id = s.id || 'p' + uid(); put('partidas', id, normPartida(s.d)); closeSheet(); render(); },
   delpart: () => { const s = S.ui.sheet; if (!s.confirm) { s.confirm = true; renderSheet(); return; } del('partidas', s.id); closeSheet(); render(); },
   sug: () => openSheet({ kind: 'sug' }),
-  addpaq: t => { const pq = byId(KB.paquetes, t.dataset.v); const c = paqCalc(pq); newPartida({ cap: pq.cap, titulo: pq.nombre, estimado: Math.round((c.min + c.max) / 2 / 10) * 10, paq: pq.id, origen: 'sugerencia', notas: c.det }); renderSheet(); render(); },
+  addpaq: t => { const pq = byId(KB.paquetes, t.dataset.v); const c = paqCalc(pq); const mid = Math.round((c.min + c.max) / 2 / 10) * 10; newPartida(pq.calc.tipo === 'pctObra' ? { cap: pq.cap, titulo: pq.nombre, base: mid, paq: pq.id, origen: 'sugerencia', notas: c.det } : { cap: pq.cap, titulo: pq.nombre, estimado: mid, paq: pq.id, origen: 'sugerencia', notas: c.det }); renderSheet(); render(); },
   close: () => { if (S.ui.sheet && S.ui.sheet.kind === 'cal') { PV.cal = []; PV.mode = 'sel'; renderPlanBar(); drawPlan(); } closeSheet(); },
   cancelcal: () => { PV.cal = []; PV.mode = 'sel'; closeSheet(); renderPlanBar(); drawPlan(); },
   savecal: () => { const real = num(S.ui.sheet.d.real); const [a, b] = PV.cal; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); const pl = S.plantas[S.ui.planta];
@@ -427,17 +491,20 @@ const ACT = {
     try { if (f === 'svg') await S.downloads.save({ filename: name + '.svg', data: new Blob([exportSVG(S.ui.planta)], { type: 'image/svg+xml' }) });
       else if (f === 'hoja') await S.downloads.save({ filename: 'toma-de-datos-chalet.html', data: new Blob([printSheetHTML()], { type: 'text/html' }) });
       else await S.downloads.save({ filename: 'planos-chalet.dxf', data: new Blob([exportDXF(S.ui.planta, true)], { type: 'application/dxf' }) }); } catch (e) { toast('No se pudo descargar.'); } },
-  dlcsv: async () => { const b = budget(); const q = v => '"' + String(v).replace(/"/g, '""') + '"'; let csv = 'Capítulo;Partida;Estado;Prioridad;Fase;Importe;De ello IVA;Pagado;Notas\n';
-    b.caps.forEach(c => { c.rows.forEach(r => { csv += [c.nombre, r.p.titulo, estN(r.p.estado), r.p.prioridad, r.p.fase || 1, Math.round(r.v), Math.round(r.iva || 0), num(r.p.pagado), r.p.notas || ''].map(q).join(';') + '\n'; }); b.sels.filter(x => x.cap === c.id).forEach(x => { csv += [c.nombre, x.s.nombre, 'previsto', 'basica', x.s.fase || 1, Math.round(x.v), Math.round(x.iva || 0), 0, 'calculado'].map(q).join(';') + '\n'; }); });
+  dlcsv: async () => { const b = budget(); const q = v => '"' + String(v).replace(/"/g, '""') + '"'; let csv = 'Capítulo;Código;Partida;Estado;Fase;Ud;Medición;Precio sin IVA;Sin IVA;Tipo IVA;IVA;Con IVA;Factura;A pagar;Pagado;Notas\n'; const nn = v => String(Math.round(v * 100) / 100).replace('.', ',');
+    b.caps.forEach(c => { c.rows.forEach(r => { const sp = r.sp; csv += [c.nombre, r.p.codigo || '', r.p.titulo, estN(r.p.estado), r.p.fase || 1, r.p.ud || '', hasMed(r.p) ? nn(num(r.p.med)) : '', hasMed(r.p) ? nn(num(r.p.precio)) : '', nn(sp.base), ivaRate(r.p) + ' %', nn(sp.ivaT), nn(sp.con), sp.factura ? 'sí' : 'no', nn(sp.v), nn(num(r.p.pagado)), r.p.notas || ''].map(q).join(';') + '\n'; }); b.sels.filter(x => x.cap === c.id).forEach(x => { const sp = x.sp; csv += [c.nombre, '', x.s.nombre, 'previsto', x.s.fase || 1, '', '', '', nn(sp.base), ivaRate(x.s) + ' %', nn(sp.ivaT), nn(sp.con), sp.factura ? 'sí' : 'material', nn(sp.v), 0, 'calculado'].map(q).join(';') + '\n'; }); });
+    csv += ['', '', 'Colchón ' + num(S.cfg.colchon) + ' %', '', '', '', '', '', nn(b.colchonSin), '', '', nn(b.colchonCon), '', nn(b.colchon), '', ''].map(q).join(';') + '\n';
+    csv += ['', '', 'TOTAL', '', '', '', '', '', nn(b.tot.sin), '', '', nn(b.tot.con), '', nn(b.total), '', ''].map(q).join(';') + '\n';
     try { await S.downloads.save({ filename: 'presupuesto-reforma.csv', data: new Blob(['﻿' + csv], { type: 'text/csv' }) }); } catch (e) { toast('No se pudo descargar.'); } }
 };
-document.addEventListener('click', ev => { const t = ev.target.closest('[data-act]'); if (!t || t.disabled) return; const f = ACT[t.dataset.act]; if (!f) return; if (t.tagName !== 'INPUT') ev.preventDefault(); f(t, ev); });
+document.addEventListener('click', ev => { const t = ev.target.closest('[data-act]'); if (!t || t.disabled) return; const f = ACT[t.dataset.act] || ACT_EXTRA[t.dataset.act]; if (!f) return; if (t.tagName !== 'INPUT') ev.preventDefault(); f(t, ev); });
 
 /* ====== CAMBIOS EN CAMPOS ====== */
 function cast(v, type, el) { if (type === 'num') return num(v); if (type === 'numnull') return v === '' ? null : num(v); if (type === 'int') return v === '' ? null : parseInt(v, 10); if (type === 'bool') return !!el.checked; return v; }
 const CH = {
   f: t => { const { col, id, path, type } = t.dataset; const doc = col === 'cfg' ? S.cfg : S[col][id]; if (!doc) return; setPath(doc, path, cast(t.value, type, t)); put(col, col === 'cfg' ? 'main' : id, doc); if (col === 'estancias' && (path === 'tipo' || path === 'nombre')) { drawPlan(); } setTimeout(render, 0); },
-  sd: t => { const d = S.ui.sheet && S.ui.sheet.d; if (!d) return; setPath(d, t.dataset.path, cast(t.value, t.dataset.type, t)); setTimeout(renderSheet, 0); },
+  sd: t => { const d = S.ui.sheet && S.ui.sheet.d; if (!d) return; setPath(d, t.dataset.path, cast(t.value, t.dataset.type, t)); if (S.ui.sheet.kind === 'part' && ['med', 'precio'].includes(t.dataset.path) && hasMed(d)) d.base = r2(num(d.med) * num(d.precio)); setTimeout(renderSheet, 0); },
+  sdimp: t => { const d = S.ui.sheet && S.ui.sheet.d; if (!d) return; setPartImporte(d, t.value, t.dataset.m); setTimeout(renderSheet, 0); },
   of: t => { const d = S.ui.sheet.d; const o = d.ofertas[+t.dataset.i]; o[t.dataset.p] = cast(t.value, t.dataset.t, t); setTimeout(renderSheet, 0); },
   ofsel: t => { S.ui.sheet.d.elegida = +t.dataset.i; renderSheet(); },
   guia: t => { S.cfg.guia = S.cfg.guia || {}; S.cfg.guia[t.dataset.id] = t.checked; put('cfg', 'main', S.cfg); render(); },

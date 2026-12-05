@@ -45,7 +45,7 @@ $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['rf_cfg', 'rf_plantas', 'rf_estancias', 'rf_selecciones', 'rf_partidas'] loop
+  foreach t in array array['rf_cfg', 'rf_plantas', 'rf_estancias', 'rf_selecciones', 'rf_partidas', 'rf_ayudas', 'rf_novedades'] loop
     execute format('create table if not exists public.%I (
       id text primary key,
       data jsonb not null default ''{}''::jsonb,
